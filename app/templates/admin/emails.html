@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block titulo %}Emails a utilizadores — Admin{% endblock %}
+
+{% block conteudo %}
+<div class="pagina-admin">
+    <div class="pagina-cabecalho">
+        <h1>✉️ Emails a utilizadores</h1>
+        <p class="subtitulo">Mensagens de serviço, enviadas individualmente através do Zoho Mail.</p>
+    </div>
+
+    <div class="cartao definicoes-secao">
+        <div class="secao-cabecalho">
+            <div class="secao-titulo">
+                <span class="secao-icone">✉️</span>
+                <div>
+                    <h2>Nova mensagem</h2>
+                    <p class="secao-descricao">Um destinatário por envio. Limite global desta ferramenta: {{ limite_envios_hora }} tentativas por hora.</p>
+                </div>
+            </div>
+        </div>
+        <div class="secao-corpo">
+            <p class="texto-subtil">«Aceite pelo Zoho» confirma que a API aceitou o pedido; não confirma a entrega na caixa de correio. Um resultado incerto pode corresponder a uma mensagem já enviada.</p>
+            {% if erro %}<p class="alerta alerta-erro" role="alert">{{ erro }}</p>{% endif %}
+            <form method="POST" action="{{ url_for('admin.enviar_email_admin') }}" class="admin-email-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="chave_idempotencia" value="{{ chave_idempotencia }}">
+
+                <div class="campo-grupo">
+                    <label for="destinatario_id">Destinatário</label>
+                    <select id="destinatario_id" name="destinatario_id" class="input" required>
+                        <option value="">Selecciona um utilizador activo</option>
+                        {% for utilizador in destinatarios %}
+                        <option value="{{ utilizador.id }}" {% if valores.get('destinatario_id') == utilizador.id|string %}selected{% endif %}>
+                            {{ utilizador.username }} — {{ utilizador.email }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="campo-grupo">
+                    <label for="assunto">Assunto</label>
+                    <input id="assunto" name="assunto" class="input" type="text" maxlength="250" required
+                           value="{{ valores.get('assunto', '') }}" autocomplete="off">
+                </div>
+
+                <div class="campo-grupo">
+                    <label for="corpo">Mensagem</label>
+                    <textarea id="corpo" name="corpo" class="input admin-email-corpo" rows="8" maxlength="10000" required>{{ valores.get('corpo', '') }}</textarea>
+                    <small class="texto-subtil">Texto simples; máximo de 10 000 caracteres.</small>
+                </div>
+
+                <label class="admin-email-confirmacao">
+                    <input type="checkbox" name="confirmar" value="1" required>
+                    Confirmo o envio para o destinatário seleccionado.
+                </label>
+                <button type="submit" class="btn btn-primario">Enviar email</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="cartao definicoes-secao">
+        <div class="secao-cabecalho">
+            <div class="secao-titulo">
+                <span class="secao-icone">📋</span>
+                <div>
+                    <h2>Histórico de envios</h2>
+                    <p class="secao-descricao">Últimos {{ historico|length }} envios e tentativas</p>
+                </div>
+            </div>
+        </div>
+        <div class="secao-corpo">
+            {% if historico %}
+            <div class="admin-email-tabela-wrap">
+                <table class="admin-tabela">
+                    <thead>
+                        <tr>
+                            <th scope="col">Destinatário</th>
+                            <th scope="col">Assunto</th>
+                            <th scope="col">Data</th>
+                            <th scope="col">Estado</th>
+                            <th scope="col">Acção</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for envio in historico %}
+                        <tr>
+                            <td>{{ envio.destinatario_username }}<br><span class="texto-subtil">{{ envio.destinatario_email }}</span></td>
+                            <td>{{ envio.assunto }}</td>
+                            <td>{{ envio.criado_em.strftime('%d/%m/%Y %H:%M') }}</td>
+                            <td>
+                                <span class="badge {{ envio.estado_email()[1] }}" title="{{ 'O Zoho aceitou o pedido; a entrega final não é confirmada.' if envio.estado == 'aceite' else (envio.motivo or '') }}">{{ envio.estado_email()[0] }}</span>
+                                {% if envio.message_id %}<br><small class="texto-subtil">ID Zoho: {{ envio.message_id }}</small>{% endif %}
+                                {% if envio.estado == 'incerto' or envio.estado == 'a_enviar' %}<br><small class="texto-subtil">Confirma o resultado antes de repetir.</small>{% endif %}
+                                {% if envio.motivo and envio.estado == 'falhou' %}<br><small class="texto-subtil">{{ envio.motivo }}</small>{% endif %}
+                            </td>
+                            <td>
+                                <a class="btn btn-secundario" href="{{ url_for('admin.reenviar_email_admin', email_id=envio.id) }}">Reenviar</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="texto-subtil">Ainda não foram enviados emails pela administração.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+(() => {
+    const mensagem = document.getElementById('corpo');
+    if (!mensagem) return;
+    const ajustarAltura = () => {
+        mensagem.style.height = 'auto';
+        mensagem.style.height = `${mensagem.scrollHeight}px`;
+    };
+    mensagem.addEventListener('input', ajustarAltura);
+    ajustarAltura();
+})();
+</script>
+<style>
+.admin-email-form { display: grid; gap: 0.35rem; max-width: 680px; }
+.admin-email-form .campo-grupo { margin-bottom: 0.65rem; }
+.admin-email-confirmacao { display: flex; align-items: flex-start; gap: 0.55rem; margin: 0.25rem 0 1rem; }
+.admin-email-confirmacao input { margin-top: 0.2rem; }
+.admin-email-corpo { resize: none; min-height: 12rem; line-height: 1.5; }
+.admin-email-tabela-wrap { overflow-x: auto; }
+</style>
+{% endblock %}

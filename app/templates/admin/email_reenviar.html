@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block titulo %}Confirmar reenvio — Admin{% endblock %}
+
+{% block conteudo %}
+<div class="pagina-admin">
+    <div class="pagina-cabecalho">
+        <h1>Confirmar reenvio</h1>
+        <p class="subtitulo">Vai ser criada uma nova tentativa para a mensagem seleccionada.</p>
+    </div>
+
+    <div class="cartao definicoes-secao">
+        <div class="secao-corpo">
+            <dl>
+                <dt>Destinatário</dt>
+                <dd>{{ utilizador.username }} — {{ utilizador.email }}</dd>
+                <dt>Assunto</dt>
+                <dd>{{ original.assunto }}</dd>
+                <dt>Mensagem</dt>
+                <dd style="white-space:pre-wrap">{{ original.corpo }}</dd>
+                <dt>Estado da tentativa anterior</dt>
+                <dd>{{ original.estado_email()[0] }}</dd>
+            </dl>
+            {% if original.estado in ('incerto', 'a_enviar', 'aceite') %}
+            <p class="alerta alerta-info" role="alert">A tentativa anterior pode ter sido aceite. Ao continuar, o destinatário pode receber uma mensagem duplicada.</p>
+            {% endif %}
+            <form method="POST" class="admin-email-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="chave_idempotencia" value="{{ chave_idempotencia }}">
+                <label class="admin-email-confirmacao">
+                    <input type="checkbox" name="confirmar" value="1" required>
+                    Confirmo o envio de uma nova cópia desta mensagem.
+                </label>
+                <button type="submit" class="btn btn-primario">Enviar nova tentativa</button>
+                <a class="btn btn-secundario" href="{{ url_for('admin.emails') }}">Cancelar</a>
+            </form>
+        </div>
+    </div>
+</div>
+<style>
+.admin-email-form { display: grid; gap: 0.75rem; max-width: 680px; }
+.admin-email-confirmacao { display: flex; align-items: flex-start; gap: 0.55rem; }
+.admin-email-confirmacao input { margin-top: 0.2rem; }
+</style>
+{% endblock %}

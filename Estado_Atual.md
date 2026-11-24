@@ -1,4 +1,11 @@
-# PIPE — Estado Actual do Projecto — v1.8.42
+# PIPE — Estado Actual do Projecto — v1.8.43
+
+## Versão v1.8.43 — 2026-11-24
+
+- A administração pode enviar emails pontuais a um utilizador activo por vez através da API actual do Zoho Mail. O histórico regista o estado de cada tentativa e permite reenviar com confirmação explícita.
+- Os estados distinguem falha, resultado incerto e aceitação pela API; aceitação não confirma entrega. O envio está limitado globalmente a cinco tentativas por hora nesta ferramenta, sem reenvio automático.
+- Validação focada de email administrativo e convites: 32 passaram. Suite completa: 485 passaram, 1 ignorado e 32 falharam em testes existentes de Combustíveis e Meteorologia; 33 subtestes passaram. Migração verificada isoladamente em SQLite; `compileall` e `git diff --check` limpos.
+- No PythonAnywhere, fazer backup da base de dados, `git pull`, activar o ambiente virtual, executar `flask db upgrade` e `flask db current`, confirmar a revisão `b87e31c4f026` e fazer Reload.
 
 ## Versão v1.8.42 — 2026-11-19
 

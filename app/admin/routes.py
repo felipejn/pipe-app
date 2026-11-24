@@ -7,9 +7,88 @@ from flask_login import login_required, current_user
 from app import db
 from app.admin import admin
 from app.admin.decorators import admin_required
+from app.admin.models import AdminEmailMessage
 from app.auth.models import User, Convite
 from app.partilha.models import PartilhaRecurso
 from app.notifications.channels.email import EmailChannel
+
+
+LIMITE_ASSUNTO_EMAIL_ADMIN = 250
+LIMITE_CORPO_EMAIL_ADMIN = 10000
+LIMITE_HISTORICO_EMAIL_ADMIN = 100
+LIMITE_EMAIL_ADMIN_POR_HORA = 5
+
+
+def _canal_email_admin():
+    return EmailChannel(
+        client_id=current_app.config.get('ZOHO_CLIENT_ID'),
+        client_secret=current_app.config.get('ZOHO_CLIENT_SECRET'),
+        refresh_token=current_app.config.get('ZOHO_REFRESH_TOKEN'),
+        account_id=current_app.config.get('ZOHO_ACCOUNT_ID'),
+        remetente=current_app.config.get('ZOHO_FROM_EMAIL'),
+        dc=current_app.config.get('ZOHO_DC', 'eu'),
+    )
+
+
+def _enviar_email_admin(utilizador, assunto, corpo, chave, criado_por_id,
+                        reenvio_de_id=None):
+    """Regista a tentativa antes do pedido externo, para preservar incerteza."""
+    existente = AdminEmailMessage.query.filter_by(
+        chave_idempotencia=chave).first()
+    if existente:
+        flash('Este pedido já foi processado; não foi enviado novamente.', 'info')
+        return existente
+
+    inicio_janela = datetime.utcnow() - timedelta(hours=1)
+    envios_na_janela = AdminEmailMessage.query.filter(
+        AdminEmailMessage.criado_em >= inicio_janela
+    ).count()
+    if envios_na_janela >= LIMITE_EMAIL_ADMIN_POR_HORA:
+        flash('Limite de cinco tentativas por hora atingido. Aguarda antes de enviar outro email.', 'erro')
+        return None
+
+    registo = AdminEmailMessage(
+        destinatario_id=utilizador.id,
+        destinatario_username=utilizador.username,
+        destinatario_email=utilizador.email,
+        assunto=assunto,
+        corpo=corpo,
+        estado='a_enviar',
+        criado_por_id=criado_por_id,
+        chave_idempotencia=chave,
+        reenvio_de_id=reenvio_de_id,
+    )
+    db.session.add(registo)
+    db.session.commit()
+
+    canal = _canal_email_admin()
+    try:
+        sucesso = canal.enviar(utilizador, assunto, corpo)
+        estado = 'aceite' if sucesso else getattr(canal, 'ultimo_estado', 'falhou')
+        resultado = getattr(canal, 'ultimo_resultado', {}) or {}
+        motivo = resultado.get('erro') if not sucesso else None
+        message_id = resultado.get('message_id') if sucesso else None
+    except Exception as erro:
+        current_app.logger.error(
+            'Excepção inesperada no email administrativo: %s', type(erro).__name__)
+        estado, motivo, message_id = 'incerto', type(erro).__name__, None
+
+    if estado not in ('aceite', 'falhou', 'incerto'):
+        estado = 'incerto'
+    registo.estado = estado
+    registo.motivo = str(motivo)[:500] if motivo else None
+    registo.message_id = str(message_id)[:128] if message_id else None
+    db.session.commit()
+
+    if estado == 'aceite':
+        flash('O Zoho aceitou o email. A entrega na caixa do destinatário não é confirmada por esta resposta.', 'sucesso')
+    elif estado == 'incerto':
+        flash('Não foi possível confirmar o resultado. O destinatário pode ter recebido o email; verifica antes de reenviar.', 'aviso')
+    elif '429' in (motivo or ''):
+        flash('O Zoho limitou temporariamente o envio. Aguarda antes de tentar novamente.', 'erro')
+    else:
+        flash('O Zoho recusou o envio. Consulta o histórico e tenta novamente quando estiver resolvido.', 'erro')
+    return registo
 
 
 # ── Dashboard ──────────────────────────────────────────────────────────────
@@ -44,6 +123,99 @@ def utilizadores():
     """Lista todos os utilizadores."""
     todos = User.query.order_by(User.data_criacao.desc()).all()
     return render_template('admin/utilizadores.html', utilizadores=todos)
+
+
+@admin.route('/emails')
+@login_required
+@admin_required
+def emails():
+    """Compõe um email pontual e consulta os envios anteriores."""
+    destinatarios = User.query.filter_by(activo=True).order_by(User.username).all()
+    historico = AdminEmailMessage.query.order_by(
+        AdminEmailMessage.criado_em.desc(), AdminEmailMessage.id.desc()
+    ).limit(LIMITE_HISTORICO_EMAIL_ADMIN).all()
+    return render_template(
+        'admin/emails.html', destinatarios=destinatarios, historico=historico,
+        chave_idempotencia=secrets.token_urlsafe(24), valores={}, erro=None,
+        limite_envios_hora=LIMITE_EMAIL_ADMIN_POR_HORA,
+    )
+
+
+@admin.route('/emails/enviar', methods=['POST'])
+@login_required
+@admin_required
+def enviar_email_admin():
+    """Envia uma mensagem para um único utilizador activo."""
+    valores = {
+        'destinatario_id': request.form.get('destinatario_id', ''),
+        'assunto': request.form.get('assunto', '').strip(),
+        'corpo': request.form.get('corpo', '').strip(),
+    }
+    chave = request.form.get('chave_idempotencia', '').strip()
+    erro = None
+    if request.form.get('confirmar') != '1':
+        erro = 'Confirma o destinatário antes de enviar.'
+    elif len(chave) < 8 or len(chave) > 64:
+        erro = 'Actualiza a página antes de enviar.'
+    elif not valores['assunto'] or len(valores['assunto']) > LIMITE_ASSUNTO_EMAIL_ADMIN:
+        erro = f'O assunto é obrigatório e pode ter até {LIMITE_ASSUNTO_EMAIL_ADMIN} caracteres.'
+    elif not valores['corpo'] or len(valores['corpo']) > LIMITE_CORPO_EMAIL_ADMIN:
+        erro = f'A mensagem é obrigatória e pode ter até {LIMITE_CORPO_EMAIL_ADMIN} caracteres.'
+
+    destinatario = None
+    try:
+        destinatario_id = int(valores['destinatario_id'])
+    except (TypeError, ValueError):
+        destinatario_id = None
+    if erro is None:
+        destinatario = User.query.filter_by(id=destinatario_id, activo=True).first()
+        if not destinatario:
+            erro = 'Selecciona um utilizador activo.'
+
+    if erro:
+        destinatarios = User.query.filter_by(activo=True).order_by(User.username).all()
+        historico = AdminEmailMessage.query.order_by(
+            AdminEmailMessage.criado_em.desc(), AdminEmailMessage.id.desc()
+        ).limit(LIMITE_HISTORICO_EMAIL_ADMIN).all()
+        return render_template(
+            'admin/emails.html', destinatarios=destinatarios,
+            historico=historico, chave_idempotencia=secrets.token_urlsafe(24),
+            valores=valores, erro=erro,
+            limite_envios_hora=LIMITE_EMAIL_ADMIN_POR_HORA,
+        ), 400
+
+    _enviar_email_admin(
+        destinatario, valores['assunto'], valores['corpo'], chave, current_user.id)
+    return redirect(url_for('admin.emails'))
+
+
+@admin.route('/emails/<int:email_id>/reenviar', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def reenviar_email_admin(email_id):
+    """Confirma e cria uma nova tentativa para um envio anterior."""
+    original = AdminEmailMessage.query.get_or_404(email_id)
+    utilizador = User.query.filter_by(id=original.destinatario_id, activo=True).first()
+    if not utilizador:
+        flash('O destinatário já não tem uma conta activa; não é possível reenviar.', 'erro')
+        return redirect(url_for('admin.emails'))
+
+    if request.method == 'GET':
+        return render_template(
+            'admin/email_reenviar.html', original=original, utilizador=utilizador,
+            chave_idempotencia=secrets.token_urlsafe(24),
+        )
+
+    chave = request.form.get('chave_idempotencia', '').strip()
+    if request.form.get('confirmar') != '1' or len(chave) < 8 or len(chave) > 64:
+        flash('Confirma o reenvio antes de continuar. Nenhum email foi enviado.', 'erro')
+        return redirect(url_for('admin.emails'))
+
+    _enviar_email_admin(
+        utilizador, original.assunto, original.corpo, chave, current_user.id,
+        reenvio_de_id=original.id,
+    )
+    return redirect(url_for('admin.emails'))
 
 
 @admin.route('/utilizadores/<int:user_id>/toggle-activo', methods=['POST'])

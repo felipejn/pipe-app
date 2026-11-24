@@ -6,6 +6,24 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+## [v1.8.43] — 2026-11-24
+Envio pontual de emails a utilizadores pela administração, através da API Zoho Mail existente, com registo de tentativas e reenvio manual confirmado.
+
+**Alterado**
+- Adicionada a página administrativa de composição e histórico; cada envio tem um único utilizador destinatário.
+- As tentativas ficam registadas antes do pedido à API e apresentam falha, resultado incerto ou aceitação pelo Zoho. A interface esclarece que aceitação não confirma entrega e alerta para duplicados em reenvios.
+- Aplicado limite global de cinco tentativas por hora nesta ferramenta; não há reenvio automático.
+- Criada a migração `b87e31c4f026` para o histórico de emails administrativos.
+
+**Validação**
+- Testes focados de emails administrativos e convites: 32 passaram. Suite completa: 485 passaram, 1 ignorado e 32 falharam em testes existentes de Combustíveis e Meteorologia; 33 subtestes passaram.
+- Migração verificada isoladamente em SQLite; `compileall` e `git diff --check` sem erros.
+
+**Notas de deploy**
+- Fazer backup da base de dados; no PythonAnywhere, fazer `git pull`, activar o ambiente virtual, executar `flask db upgrade` e `flask db current` (deverá indicar `b87e31c4f026`) e fazer Reload.
+
+---
+
 ## [v1.8.42] — 2026-11-19
 Migrada a Meteorologia para OpenWeather com os endpoints gratuitos de condições actuais e previsão de cinco dias em intervalos de três horas.
 

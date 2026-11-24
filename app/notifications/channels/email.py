@@ -29,6 +29,7 @@ class EmailChannel(BaseChannel):
         self.mail_url = f'https://mail.zoho.{self.dc}/api/accounts/{account_id}/messages'
         self.cache_path = cache_path or self._caminho_cache()
         self._ultimo_erro = None
+        self.ultimo_estado = 'falhou'
         self.ultimo_resultado = {'sucesso': False, 'message_id': None, 'erro': None}
 
     @staticmethod
@@ -189,6 +190,7 @@ class EmailChannel(BaseChannel):
     def enviar(self, utilizador, assunto, corpo, dados=None, html=None):
         """Envia uma mensagem e devolve booleano, mantendo o contrato existente."""
         self._ultimo_erro = None
+        self.ultimo_estado = 'falhou'
         if not self.esta_configurado(utilizador):
             self.ultimo_resultado = {'sucesso': False, 'message_id': None,
                                      'erro': 'Canal Zoho não configurado ou destinatário sem email.'}
@@ -202,6 +204,7 @@ class EmailChannel(BaseChannel):
 
         for tentativa in range(2):
             try:
+                self.ultimo_estado = 'incerto'
                 resposta = self._enviar_pedido(token, utilizador, assunto, corpo, html)
                 try:
                     dados_resposta = resposta.json()
@@ -209,6 +212,7 @@ class EmailChannel(BaseChannel):
                         dados_resposta = {}
                 except (ValueError, TypeError):
                     dados_resposta = {}
+                    self.ultimo_estado = self._classificar_resposta(resposta, dados_resposta)
                     if self._token_invalido(resposta, dados_resposta) and tentativa == 0:
                         self._invalidar_cache()
                         token = self._obter_access_token(renovar=True)
@@ -227,8 +231,10 @@ class EmailChannel(BaseChannel):
                     dados_envio = dados_resposta.get('data') or {}
                     message_id = dados_envio.get('messageId') if isinstance(dados_envio, dict) else None
                     self.ultimo_resultado = {'sucesso': True, 'message_id': message_id, 'erro': None}
+                    self.ultimo_estado = 'aceite'
                     self._ultimo_erro = None
                     return True
+                self.ultimo_estado = self._classificar_resposta(resposta, dados_resposta)
                 detalhe = self._resumo_resposta(
                     dados_resposta,
                     (self.client_id, self.client_secret, self.refresh_token,
@@ -248,6 +254,24 @@ class EmailChannel(BaseChannel):
         self.ultimo_resultado = {'sucesso': False, 'message_id': None,
                                  'erro': self._ultimo_erro or 'Falha no envio através do Zoho Mail.'}
         return False
+
+    @staticmethod
+    def _classificar_resposta(resposta, dados):
+        """Classifica respostas explicitas e resultados possivelmente incertos."""
+        status_http = getattr(resposta, 'status_code', None)
+        status = dados.get('status') if isinstance(dados, dict) else {}
+        codigo_api = status.get('code') if isinstance(status, dict) else None
+        try:
+            codigo_api = int(codigo_api)
+        except (TypeError, ValueError):
+            codigo_api = None
+        if status_http == 200 and codigo_api is None:
+            return 'incerto'
+        if (status_http in (408, 425)
+                or (isinstance(status_http, int) and status_http >= 500)
+                or (codigo_api is not None and 500 <= codigo_api <= 599)):
+            return 'incerto'
+        return 'falhou'
 
     def enviar_template(self, utilizador, tipo, contexto):
         """Compõe e envia uma mensagem PIPE em HTML ou texto simples."""
