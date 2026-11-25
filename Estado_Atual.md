@@ -1,4 +1,10 @@
-# PIPE — Estado Actual do Projecto — v1.8.43
+# PIPE — Estado Actual do Projecto — v1.8.44
+
+## Versão v1.8.44 — 2026-11-25
+
+- Os emails pontuais da administração usam agora o compositor comum do PIPE, com o mesmo layout HTML dos restantes emails e alternativa em texto simples. O assunto e o corpo escritos pelo admin são preservados; o HTML escapa o conteúdo, mantém as quebras de linha e identifica o envio da administração no rodapé.
+- Validação focada de emails administrativos e convites: 33 passaram. Suite completa: 486 passaram, 1 ignorado e 32 falharam em testes existentes de Combustíveis e Meteorologia; 33 subtestes passaram. `compileall` e `git diff --check` limpos.
+- Sem nova migração de base de dados ou dependências. No PythonAnywhere, fazer `git pull` e Reload; a migração `b87e31c4f026` da v1.8.43 continua necessária para instalações que ainda não a aplicaram.
 
 ## Versão v1.8.43 — 2026-11-24
 

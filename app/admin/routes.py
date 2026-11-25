@@ -11,6 +11,7 @@ from app.admin.models import AdminEmailMessage
 from app.auth.models import User, Convite
 from app.partilha.models import PartilhaRecurso
 from app.notifications.channels.email import EmailChannel
+from app.notifications.email_templates import compor_email
 
 
 LIMITE_ASSUNTO_EMAIL_ADMIN = 250
@@ -47,6 +48,9 @@ def _enviar_email_admin(utilizador, assunto, corpo, chave, criado_por_id,
         flash('Limite de cinco tentativas por hora atingido. Aguarda antes de enviar outro email.', 'erro')
         return None
 
+    assunto_email, texto_email, html_email = compor_email(
+        'email_admin', {'assunto': assunto, 'texto': corpo})
+
     registo = AdminEmailMessage(
         destinatario_id=utilizador.id,
         destinatario_username=utilizador.username,
@@ -63,7 +67,8 @@ def _enviar_email_admin(utilizador, assunto, corpo, chave, criado_por_id,
 
     canal = _canal_email_admin()
     try:
-        sucesso = canal.enviar(utilizador, assunto, corpo)
+        sucesso = canal.enviar(
+            utilizador, assunto_email, texto_email, html=html_email)
         estado = 'aceite' if sucesso else getattr(canal, 'ultimo_estado', 'falhou')
         resultado = getattr(canal, 'ultimo_resultado', {}) or {}
         motivo = resultado.get('erro') if not sucesso else None

@@ -32,6 +32,8 @@ def _assunto(tipo, contexto):
         return f'O teu Resumo Diário — {contexto.get("data", "hoje")}'
     if tipo == 'partilha_recurso':
         return 'Recebeste um recurso partilhado'
+    if tipo == 'email_admin':
+        return contexto.get('assunto') or 'Mensagem da administração do PIPE'
     raise ValueError(f'Template de email desconhecido: {tipo}')
 
 
@@ -64,6 +66,7 @@ def compor_email(tipo, contexto=None):
         'eventos': 'Um resumo dos próximos eventos do Calendário.',
         'resumo_diario': 'O teu plano para hoje, com o resumo pessoal do PIPE.',
         'partilha_recurso': 'Um utilizador partilhou um recurso contigo no PIPE.',
+        'email_admin': 'Mensagem enviada pela administração do PIPE.',
     }[tipo]
     contexto['assunto'] = _assunto(tipo, contexto)
     return (

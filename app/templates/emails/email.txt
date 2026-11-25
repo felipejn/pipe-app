@@ -68,6 +68,12 @@ Abrir o PIPE: {{ resumo_diario_url }}
 Olá {{ nome }}, {{ quem_partilhou }} partilhou contigo {{ artigo_tipo }} "{{ recurso }}".
 Permissão: {{ 'Edição' if nivel == 'edicao' else 'Leitura' if nivel == 'leitura' else nivel }}.
 Ver convite: {{ link_convites }}
+{% elif tipo == 'email_admin' %}{{ assunto }}
+
+{{ texto }}
 {% endif %}
 
+{% if tipo == 'email_admin' %}Email enviado pela administração do PIPE.
+{% else %}
 Mensagem automática do PIPE. Podes gerir as notificações nas definições da tua conta.
+{% endif %}

@@ -13,6 +13,7 @@ from app import create_app, db
 from app.auth.models import User
 from app.admin.models import AdminEmailMessage
 from app.notifications.channels.email import EmailChannel
+from app.notifications.email_templates import compor_email
 
 
 @pytest.fixture
@@ -70,6 +71,22 @@ def test_pagina_de_emails_exige_sessao_de_administrador(app, client):
     assert client.get('/admin/emails').status_code == 403
 
 
+def test_compositor_email_admin_preserva_assunto_e_escapa_html(app):
+    conteudo = 'Linha 1\n<script>alert("x")</script>'
+    with app.app_context():
+        assunto, texto, html = compor_email('email_admin', {
+            'assunto': 'Aviso de manutenção', 'texto': conteudo,
+        })
+
+    assert assunto == 'Aviso de manutenção'
+    assert conteudo in texto
+    assert '&lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt;' in html
+    assert '<script>alert("x")</script>' not in html
+    assert 'white-space:pre-line' in html
+    assert 'Email enviado pela administração do PIPE.' in html
+    assert 'Podes gerir as notificações' not in html
+
+
 def test_envio_guarda_aceitacao_zoho_sem_afirmar_entrega(app, client, monkeypatch):
     admin_id = _criar_utilizador(app, 'admin-envia', 'admin@example.test', admin=True)
     destino_id = _criar_utilizador(app, 'destino-envia', 'destino@example.test')
@@ -78,7 +95,9 @@ def test_envio_guarda_aceitacao_zoho_sem_afirmar_entrega(app, client, monkeypatc
     def enviar(canal, utilizador, assunto, corpo, dados=None, html=None):
         assert utilizador.email == 'destino@example.test'
         assert assunto == 'Aviso de serviço'
-        assert corpo == 'Mensagem de teste.'
+        assert 'Mensagem de teste.' in corpo
+        assert 'Mensagem de teste.' in html
+        assert '<h1' in html
         canal.ultimo_estado = 'aceite'
         canal.ultimo_resultado = {
             'sucesso': True, 'message_id': 'zoho-123', 'erro': None,
@@ -148,7 +167,7 @@ def test_reenvio_cria_nova_tentativa_sem_duplicar_post_repetido(app, client, mon
     chamadas = []
 
     def enviar(canal, utilizador, assunto, corpo, dados=None, html=None):
-        chamadas.append((utilizador.email, assunto, corpo))
+        chamadas.append((utilizador.email, assunto, corpo, html))
         canal.ultimo_estado = 'aceite'
         canal.ultimo_resultado = {'sucesso': True, 'message_id': 'zoho-retry', 'erro': None}
         return True
@@ -163,7 +182,10 @@ def test_reenvio_cria_nova_tentativa_sem_duplicar_post_repetido(app, client, mon
 
     assert primeiro.status_code == 302
     assert repetido.status_code == 302
-    assert chamadas == [('reenvio@example.test', 'Aviso', 'Texto original')]
+    assert len(chamadas) == 1
+    assert chamadas[0][:2] == ('reenvio@example.test', 'Aviso')
+    assert 'Texto original' in chamadas[0][2]
+    assert 'Texto original' in chamadas[0][3]
     with app.app_context():
         assert AdminEmailMessage.query.count() == 2
         tentativa = AdminEmailMessage.query.filter_by(chave_idempotencia='reenvio-1').one()

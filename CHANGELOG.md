@@ -6,6 +6,22 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+## [v1.8.44] — 2026-11-25
+Emails administrativos usam o layout comum dos emails do PIPE.
+
+**Alterado**
+- Integrado o email pontual da administração no compositor comum: envia HTML com o mesmo cabeçalho e estrutura dos restantes emails e inclui alternativa em texto simples.
+- Assunto e corpo escritos pelo admin são preservados; o HTML escapa o conteúdo, mantém as quebras de linha e usa um rodapé próprio da administração.
+
+**Validação**
+- Testes focados de emails administrativos e convites: 33 passaram. Suite completa: 486 passaram, 1 ignorado e 32 falharam em testes existentes de Combustíveis e Meteorologia; 33 subtestes passaram.
+- `compileall` e `git diff --check` sem erros. Não foi feito envio real de teste nem validação visual em clientes de email.
+
+**Notas de deploy**
+- Sem nova migração de base de dados ou dependências. No PythonAnywhere, fazer `git pull` e Reload. A migração `b87e31c4f026` da v1.8.43 continua necessária para instalações que ainda não a aplicaram.
+
+---
+
 ## [v1.8.43] — 2026-11-24
 Envio pontual de emails a utilizadores pela administração, através da API Zoho Mail existente, com registo de tentativas e reenvio manual confirmado.
 
