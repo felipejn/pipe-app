@@ -47,24 +47,28 @@ def _resposta_erro_servico():
     })
 
 
-MODELO_DEFAULT = "minimax/minimax-m3.1-flash:free"  # hardcoded para consistência entre testes e cliente
+MODELO_DEFAULT = "baidu/ernie-5.5-flash-preview:free"  # hardcoded para consistência entre testes e cliente
 _MODELOS_FALLBACK_BRUTOS = [
-    "cohere/north-mini-code:free",
-    "nvidia/nemotron-3-super-120b-a12b:free",
-    "liquid/lfm-2.5-2.6b:free",
-    "dots-studio/dots-3-note-preview:free",
-    "poolside/laguna-s-2.1:free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "openrouter/free",
 ]
 MODELOS_FALLBACK = [m for m in _MODELOS_FALLBACK_BRUTOS if m != MODELO_DEFAULT]
 
 
 class ListagemModelosTests(TestCase):
     @mock.patch.dict(os.environ, {}, clear=True)
-    def test_minimax_e_primeiro_e_modelos_atuais_sao_fallback(self):
+    def test_modelo_por_omissao_e_primeiro_e_fallbacks_seguem(self):
         self.assertEqual(
             _listar_modelos(),
             [MODELO_DEFAULT] + MODELOS_FALLBACK,
         )
+
+    @mock.patch.dict(os.environ, {"OPENROUTER_MODEL": "openrouter/free"}, clear=True)
+    def test_router_gratuito_nao_duplica_quando_e_o_modelo_principal(self):
+        modelos = _listar_modelos()
+        self.assertEqual(modelos.count("openrouter/free"), 1)
+        self.assertEqual(modelos[0], "openrouter/free")
 
 
 class ClassificacaoTests(TestCase):
@@ -147,7 +151,7 @@ class ChamarLlmTests(TestCase):
         self.assertIn('prompt_tokens=640', linhas)
         self.assertIn('completion_tokens=120', linhas)
         self.assertIn('bytes_entrada=', linhas)
-        self.assertIn('limite_saida=1000', linhas)
+        self.assertIn('limite_saida=3000', linhas)
         self.assertNotIn('texto privado', linhas)
 
     @mock.patch("app.assistente.cliente.requests.post")
@@ -166,6 +170,26 @@ class ChamarLlmTests(TestCase):
         self.assertEqual(post.call_args_list[0][1]["json"]["model"], m1)
         self.assertEqual(post.call_args_list[1][1]["json"]["model"], m2)
         self.assertEqual(post.call_args_list[2][1]["json"]["model"], m3)
+        self.assertIn("choices", resultado)
+
+    @mock.patch("app.assistente.cliente.requests.post")
+    @mock.patch.dict(os.environ, {
+        "OPENROUTER_API_KEY": "test-key",
+        "OPENROUTER_MODEL": "modelo/retirado:free",
+    })
+    def test_modelo_retirado_cai_no_router_gratuito(self, post):
+        modelos = _listar_modelos()
+        self.assertEqual(modelos[-1], "openrouter/free")
+        post.side_effect = (
+            [_FakeResponse(404, {"error": {"message": "modelo retirado"}})
+             for _ in modelos[:-1]] + [_resposta_valida()]
+        )
+
+        resultado = chamar_llm([{"role": "user", "content": "cria evento"}])
+
+        self.assertEqual(post.call_count, len(modelos))
+        self.assertEqual(
+            post.call_args_list[-1][1]["json"]["model"], "openrouter/free")
         self.assertIn("choices", resultado)
 
     @mock.patch("app.assistente.cliente.requests.post")
@@ -232,12 +256,12 @@ class ChamarLlmTests(TestCase):
 
     @mock.patch("app.assistente.cliente.requests.post")
     @mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key", "OPENROUTER_MODEL": MODELO_DEFAULT})
-    def test_max_tokens_omissao_usa_default_1000(self, post):
+    def test_max_tokens_omissao_usa_default_3000(self, post):
         post.return_value = _resposta_valida()
 
         chamar_llm([{"role": "user", "content": "cria evento"}])
 
-        self.assertEqual(post.call_args.kwargs["json"]["max_tokens"], 1000)
+        self.assertEqual(post.call_args.kwargs["json"]["max_tokens"], 3000)
 
     @mock.patch.dict(os.environ, {"OPENROUTER_MODEL": MODELO_DEFAULT}, clear=True)
     def test_chave_api_em_branco_levanta_value_error(self):

@@ -10,12 +10,14 @@ OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
 
 _MAX_TENTATIVAS = 3
 _ESPERA_RETRY = [2, 5, 10]  # segundos de backoff entre tentativas
+# Router de modelos gratuitos: a fila nunca fica toda morta quando um ID é
+# retirado do catálogo. Escolhe aleatoriamente entre os modelos gratuitos
+# disponíveis, por isso fica em último e só serve de rede de segurança.
+_MODELO_ROUTER_GRATUITO = 'openrouter/free'
 _MODELOS_FALLBACK = [
-    'cohere/north-mini-code:free',
-    'nvidia/nemotron-3-super-120b-a12b:free',
-    'liquid/lfm-2.5-2.6b:free',
-    'dots-studio/dots-3-note-preview:free',
-    'poolside/laguna-s-2.1:free',
+    'nvidia/nemotron-3.5-super-vl:free',
+    'nvidia/nemotron-3-ultra-550b-a55b:free',
+    _MODELO_ROUTER_GRATUITO,
 ]
 
 
@@ -37,7 +39,8 @@ class ContextoExcedidoError(Exception):
 
 def _listar_modelos():
     """Devolve lista de modelos gratuitos disponiveis, ordenados por preferencia."""
-    padrao = os.environ.get('OPENROUTER_MODEL') or 'minimax/minimax-m3.1-flash:free'
+    padrao = (os.environ.get('OPENROUTER_MODEL')
+              or 'baidu/ernie-5.5-flash-preview:free')
     modelos = [padrao]
     for modelo in _MODELOS_FALLBACK:
         if modelo != padrao and modelo not in modelos:
@@ -169,7 +172,11 @@ def _registar_uso(modelo, dados, bytes_entrada, limite_saida):
 
 # Este é o limite da saída solicitada ao modelo, não o limite de contexto da
 # entrada. O uso real de entrada é registado a partir do campo `usage` do provider.
-_MAX_TOKENS_POR_OMISSAO = 1000
+# Os modelos gratuitos atuais são, na maioria, modelos de raciocínio: o
+# `reasoning` consome este orçamento antes do `content`, pelo que 1000 tokens
+# deixavam respostas vazias. O valor por omissão cobre a redação do Resumo
+# Diário e as respostas com tool calls do Assistente.
+_MAX_TOKENS_POR_OMISSAO = 3000
 
 
 def _max_tokens():
@@ -198,7 +205,7 @@ def chamar_llm(mensagens, ferramentas=None, prazo_total=None, max_tokens=None):
             comportamento historical do Assistente, sem prazo.
         max_tokens: limite de tokens de saida (opcional). Quando omitido, usa
             a variavel de ambiente ``OPENROUTER_MAX_TOKENS`` ou o default de
-            1000. Modelos de raciocínio consomem parte do orçamento em
+            3000. Modelos de raciocínio consomem parte do orçamento em
             ``reasoning`` antes do ``content``, pelo que um valor muito baixo
             pode deixar a resposta vazia.
 

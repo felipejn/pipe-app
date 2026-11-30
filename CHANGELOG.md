@@ -6,6 +6,26 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+## [v1.8.45] — 2026-11-30
+O Resumo Diário volta a ser redigido por LLM após a retirada dos modelos gratuitos configurados no OpenRouter.
+
+**Corrigido**
+- Todos os seis IDs da fila devolviam HTTP 404 — o período gratuito do `minimax/minimax-m3.1-flash:free` terminou em 22/10/2026 e os restantes modelos foram retirados —, pelo que o Resumo Diário caía sempre no texto determinístico com `motivo=falha`.
+- O limite de 1000 tokens de saída deixava `content` vazio nos modelos de raciocínio actuais, que gastam o orçamento em `reasoning`; o valor por omissão passa a 3000 (`OPENROUTER_MAX_TOKENS`).
+
+**Alterado**
+- Fila renovada: `baidu/ernie-5.5-flash-preview:free` como principal, `nvidia/nemotron-3.5-super-vl:free` e `nvidia/nemotron-3-ultra-550b-a55b:free` como fallbacks e `openrouter/free` no fim, como router automático de modelos gratuitos — uma futura retirada de IDs não deixa a aplicação sem LLM.
+- O orçamento da pré-visualização do Resumo Diário passa de 10 para 20 s (`RESUMO_LLM_ORCAMENTO_WEB`), deixando margem para uma correcção numérica; a task mantém 30 s.
+
+**Validação**
+- Testes focados do cliente e do Resumo Diário: 133 passaram. Suite completa: 495 passaram, 1 ignorado e 33 subtestes passaram; 25 falhas pré-existentes em `tests/test_assistente_combustiveis.py` por falta de preços activos nas fixtures.
+- Simulações reais contra o OpenRouter: duas execuções `--simular-resumo` e duas pré-visualizações produziram texto por LLM, incluindo fallback entre modelos e correcção numérica. `compileall` e `git diff --check` limpos. Não foi validado no PythonAnywhere.
+
+**Notas de deploy**
+- Sem alterações de BD ou dependências. No PythonAnywhere, actualizar `OPENROUTER_MODEL=baidu/ernie-5.5-flash-preview:free`, `OPENROUTER_MAX_TOKENS=3000` e `RESUMO_LLM_ORCAMENTO_WEB=20` no `.env`/ambiente, fazer `git pull` e Reload. Confirmar no log da task `Texto redigido por LLM (modelo=...)`.
+
+---
+
 ## [v1.8.44] — 2026-11-25
 Emails administrativos usam o layout comum dos emails do PIPE.
 

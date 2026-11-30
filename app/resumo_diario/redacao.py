@@ -26,7 +26,10 @@ from app.assistente.cliente import (
 logger = logging.getLogger('app.resumo_diario.redacao')
 FUSO_HORARIO = ZoneInfo('Europe/Lisbon')
 
-ORCAMENTO_WEB_POR_OMISSAO = 10.0   # segundos — página interactiva
+# A pré-visualização precisa de margem para a chamada ao LLM e, quando a
+# validação rejeita um número, para uma tentativa de correcção. Com 10 s a
+# primeira resposta consumia o orçamento e a correcção caía em «timeout».
+ORCAMENTO_WEB_POR_OMISSAO = 20.0   # segundos — página interactiva
 ORCAMENTO_TASK_POR_OMISSAO = 30.0  # segundos — scheduled task e simulação
 MAX_TENTATIVAS_CORRECCAO_NUMERICA = 2
 
