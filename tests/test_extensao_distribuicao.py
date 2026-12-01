@@ -147,3 +147,26 @@ class TestEntryPointPaginaPasswords:
         assert '/passwords/extensao/download' in html
         assert '/passwords/extensao/guia' in html
         assert 'Extensão Chrome' in html
+
+    def test_pagina_passwords_usa_urls_api_correctos(self, authenticated_client):
+        """Os fetchs da página devem apontar às rotas API registadas no Flask."""
+        r = authenticated_client.get('/passwords/')
+        assert r.status_code == 200
+        html = r.get_data(as_text=True)
+
+        assert '/passwords//api/' not in html
+        for endpoint in (
+            '/passwords/api/csrf-token',
+            '/passwords/api/gerar',
+            '/passwords/api/cofre/estado',
+            '/passwords/api/cofre/activar',
+            '/passwords/api/cofre/desbloquear',
+            '/passwords/api/cofre/bloquear',
+            '/passwords/api/cofre/alterar-password',
+            '/passwords/api/cofre/entradas',
+            '/passwords/api/cofre/entradas/0',
+            '/passwords/api/cofre/importar-csv',
+        ):
+            assert endpoint in html, f'URL de API em falta no HTML: {endpoint}'
+
+        assert 'url_for("passwords.index", _external=false)' not in html

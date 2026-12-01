@@ -308,7 +308,7 @@
     return d.csrfToken;
   }
 
-  async function cofreFetch(endpoint, method, body) {
+  async function cofreFetch(url, method, body) {
     const token = await obterCsrfToken();
     const opts = {
       method,
@@ -316,7 +316,7 @@
       credentials: 'include',
     };
     if (body) opts.body = JSON.stringify(body);
-    const r = await fetch('{{ url_for("passwords.index", _external=false) }}/api/' + endpoint, opts);
+    const r = await fetch(url, opts);
     if (!r.ok) {
       const err = await r.json().catch(() => ({}));
       throw new Error(err.erro || 'Erro de servidor');
@@ -332,7 +332,7 @@
   // ─── Verificar estado do cofre ───
   async function verificarEstado() {
     try {
-      const d = await cofreFetch('cofre/estado', 'GET');
+      const d = await cofreFetch('{{ url_for("passwords.api_estado") }}', 'GET');
       cofreActivado = d.activado;
       cofreDesbloqueado = d.desbloqueado;
       actualizarUI();
@@ -390,7 +390,7 @@
       return;
     }
     try {
-      await cofreFetch('cofre/activar', 'POST', { password: pw, confirmacao: conf });
+      await cofreFetch('{{ url_for("passwords.api_activar") }}', 'POST', { password: pw, confirmacao: conf });
       document.getElementById('modal-activar').style.display = 'none';
       verificarEstado();
     } catch (e) {
@@ -403,7 +403,7 @@
     const pw = document.getElementById('cofre-senha').value;
     if (!pw) return;
     try {
-      await cofreFetch('cofre/desbloquear', 'POST', { password: pw });
+      await cofreFetch('{{ url_for("passwords.api_desbloquear") }}', 'POST', { password: pw });
       verificarEstado();
     } catch (e) {
       alert(e.message);
@@ -417,7 +417,7 @@
   // ─── Bloquear cofre ───
   document.getElementById('btn-bloquear').addEventListener('click', async () => {
     try {
-      await cofreFetch('cofre/bloquear', 'POST');
+      await cofreFetch('{{ url_for("passwords.api_bloquear") }}', 'POST');
       cofreDesbloqueado = false;
       actualizarUI();
     } catch (e) {
@@ -437,7 +437,7 @@
 
   document.getElementById('btn-gerar-entrada-pw').addEventListener('click', async () => {
     try {
-      const d = await cofreFetch('gerar', 'POST', { modo: 'password', comprimento: 18 });
+      const d = await cofreFetch('{{ url_for("passwords.api_gerar") }}', 'POST', { modo: 'password', comprimento: 18 });
       document.getElementById('modal-entrada-pw').value = d.valor;
     } catch (e) {
       alert('Erro ao gerar password');
@@ -457,7 +457,7 @@
     }
 
     try {
-      await cofreFetch('cofre/entradas', 'POST', { titulo, url, username, password, notas, favorito: false });
+      await cofreFetch('{{ url_for("passwords.api_criar_entrada") }}', 'POST', { titulo, url, username, password, notas, favorito: false });
       document.getElementById('modal-nova-entrada').style.display = 'none';
       limparModal('modal-nova-entrada');
       carregarEntradas();
@@ -473,7 +473,7 @@
 
   document.getElementById('btn-gerar-editar-pw').addEventListener('click', async () => {
     try {
-      const d = await cofreFetch('gerar', 'POST', { modo: 'password', comprimento: 18 });
+      const d = await cofreFetch('{{ url_for("passwords.api_gerar") }}', 'POST', { modo: 'password', comprimento: 18 });
       document.getElementById('modal-editar-pw').value = d.valor;
     } catch (e) {
       alert('Erro ao gerar password');
@@ -494,7 +494,7 @@
     try {
       const body = { titulo, url, username, favorito, notas };
       if (password) body.password = password;
-      await cofreFetch('cofre/entradas/' + id, 'PUT', body);
+      await cofreFetch('{{ url_for("passwords.api_editar_entrada", id=0) }}'.replace('/0', '/' + id), 'PUT', body);
       document.getElementById('modal-editar-entrada').style.display = 'none';
       carregarEntradas();
     } catch (e) {
@@ -506,7 +506,7 @@
   async function apagarEntrada(id) {
     if (!confirm('Eliminar esta entrada?')) return;
     try {
-      await cofreFetch('cofre/entradas/' + id, 'DELETE');
+      await cofreFetch('{{ url_for("passwords.api_apagar_entrada", id=0) }}'.replace('/0', '/' + id), 'DELETE');
       carregarEntradas();
     } catch (e) {
       alert(e.message);
@@ -532,7 +532,7 @@
     if (nova !== conf) { alert('As passwords não coincidem.'); return; }
 
     try {
-      await cofreFetch('cofre/alterar-password', 'POST', { password_actual: actual, nova_password: nova, confirmacao: conf });
+      await cofreFetch('{{ url_for("passwords.api_alterar_password") }}', 'POST', { password_actual: actual, nova_password: nova, confirmacao: conf });
       document.getElementById('modal-alterar-pw').style.display = 'none';
       alert('Password mestra alterada com sucesso.');
     } catch (e) {
@@ -558,7 +558,7 @@
 
     try {
       const token = await obterCsrfToken();
-      const r = await fetch('{{ url_for("passwords.index", _external=false) }}/api/cofre/importar-csv', {
+      const r = await fetch('{{ url_for("passwords.api_importar_csv") }}', {
         method: 'POST',
         headers: { 'X-CSRFToken': token },
         body: formData,
@@ -579,7 +579,7 @@
     try {
       const urlParam = document.getElementById('cofre-busca').value.trim();
       const q = urlParam ? '?url=' + encodeURIComponent(urlParam) : '';
-      const r = await fetch('{{ url_for("passwords.index", _external=false) }}/api/cofre/entradas' + q, {
+      const r = await fetch('{{ url_for("passwords.api_listar_entradas") }}' + q, {
         headers: { 'X-CSRFToken': await obterCsrfToken() },
         credentials: 'include',
       });
@@ -640,7 +640,7 @@
   window.apagarEntrada = async (id) => {
     if (!confirm('Eliminar esta entrada?')) return;
     try {
-      await cofreFetch('cofre/entradas/' + id, 'DELETE');
+      await cofreFetch('{{ url_for("passwords.api_apagar_entrada", id=0) }}'.replace('/0', '/' + id), 'DELETE');
       carregarEntradas();
     } catch (e) {
       alert(e.message);
@@ -725,7 +725,7 @@
       } else if (currentModo === 'pin') {
         params.comprimento = parseInt(slPin.value);
       }
-      const d = await cofreFetch('gerar', 'POST', params);
+      const d = await cofreFetch('{{ url_for("passwords.api_gerar") }}', 'POST', params);
       document.getElementById('pw-valor').textContent = d.valor;
       actualizarForca(d.valor);
     } catch (e) {

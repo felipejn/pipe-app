@@ -1,5 +1,12 @@
 # PIPE — Estado Actual do Projecto — v1.8.45
 
+## Versão v1.8.46 — 2026-12-01
+
+- Corrigidos os URLs das chamadas API no módulo Passwords/Cofre: o template usa agora `url_for()` para os endpoints registados, sem concatenar `/api/` ao caminho terminado em `/` da página. Mantidos CSRF, sessão, gerador, operações do cofre, importação CSV e extensão.
+- Adicionado teste de regressão que valida os URLs no HTML renderizado e impede a ocorrência de `/passwords//api/`.
+- Validação estática do template e `git diff --check` sem erros. Os testes pytest e a importação da aplicação não puderam ser executados: o ambiente não tem `pytest` nem Flask instalados.
+- Sem alterações de base de dados ou dependências. No servidor Ubuntu, executar `git pull` e `docker compose up -d --build pipe` para reconstruir e actualizar o contentor da aplicação; depois confirmar o serviço em `https://home-server.tail28173e.ts.net/passwords/`.
+
 ## Versão v1.8.45 — 2026-11-30
 
 - Renovada a fila de modelos gratuitos do OpenRouter: `baidu/ernie-5.5-flash-preview:free` como principal, `nvidia/nemotron-3.5-super-vl:free` e `nvidia/nemotron-3-ultra-550b-a55b:free` como alternativas e `openrouter/free` no fim, como router automático. O Resumo Diário voltou a ser redigido por LLM; todos os IDs anteriores devolviam 404 — o período gratuito do MiniMax terminou em 22/10/2026 e os restantes modelos foram retirados do catálogo.

@@ -6,6 +6,22 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+## [v1.8.46] — 2026-12-01
+Corrigidos os URLs API do módulo Passwords/Cofre, eliminando a barra duplicada antes de `/api/`.
+
+**Corrigido**
+- Os pedidos do gerador, do estado e operações do cofre, da listagem e da importação CSV usam os URLs gerados directamente pelas rotas Flask. As operações de edição e eliminação mantêm o ID dinâmico.
+- Adicionado teste de regressão da página renderizada para os endpoints API e para a ausência de `/passwords//api/`.
+
+**Validação**
+- Verificação estática do template e `git diff --check` sem erros.
+- Os testes pytest e a importação da aplicação não foram executados porque este ambiente não tem `pytest` nem Flask instalados.
+
+**Notas de deploy**
+- Sem alterações de BD ou dependências. No servidor Ubuntu, executar `git pull` e `docker compose up -d --build pipe` para reconstruir e actualizar o contentor; depois confirmar `/passwords/` através do URL de produção. Não foi feito deploy neste trabalho.
+
+---
+
 ## [v1.8.45] — 2026-11-30
 O Resumo Diário volta a ser redigido por LLM após a retirada dos modelos gratuitos configurados no OpenRouter.
 
