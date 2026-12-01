@@ -1,4 +1,12 @@
-# PIPE — Estado Actual do Projecto — v1.8.45
+# PIPE — Estado Actual do Projecto — v1.8.47
+
+## Versão v1.8.47 — 2026-12-01
+
+- Criado o núcleo do sistema modular de tarefas agendadas (`app/tasks/`), sem ligação à aplicação web nem ao `scripts/pipe_tasks.py` (Etapa 1 de 3): registo de tarefas por decorador, agendamentos `diario/semanal/mensal/intervalo/cron` validados pelo `CronTrigger` do APScheduler 3.11, persistência própria e executor.
+- A BD do scheduler é separada da funcional: `instance/tasks.db` com engine SQLAlchemy própria guarda histórico (`task_execution`), configuração (`task_config`), pedidos manuais (`task_pedido`) e heartbeat (`task_heartbeat`). A chave de idempotência é reservada antes do corpo da tarefa correr; um timeout nunca inicia retry com a tentativa anterior activa (fica `bloqueada`). Pedidos manuais têm claim atómico com lease e recuperação de abandonados; execuções órfãs passam a `interrompida` no arranque.
+- `config.py` ganha `TASKS_DATABASE_URI` (produção `instance/tasks.db`, testes em memória); `requirements.txt` passa a incluir `APScheduler>=3.11,<4`; criado `requirements-dev.txt` (só pytest, fora da imagem de produção).
+- Validação: 77 testes novos em `tests/test_tasks_*.py`, todos aprovados (TDD). Suite completa — 570 passaram, 26 falharam e 3 ignorados, com as mesmas 26 falhas pré-existentes (25 em `test_assistente_combustiveis.py` e 1 em `test_convites_email.py`), sem regressões. Testes corridos em contentor `python:3.12-slim` (o host não tem pip/venv); nenhum ficheiro criado em `instance/`.
+- Sem migração nem alteração à BD funcional. No deploy: `git pull`, `pip install -r requirements.txt` (nova dependência APScheduler) e Reload; operacionalmente nada muda até a Etapa 2 ligar o scheduler.
 
 ## Versão v1.8.46 — 2026-12-01
 
@@ -268,6 +276,12 @@ pipe-app/
 │   │   ├── forms.py         # ListaForm, TarefaForm
 │   │   ├── seed.py          # semear_listas_predefinidas (v1.5.7)
 │   │   └── routes.py        # /tarefas/
+│   ├── tasks/               # Núcleo do Task Scheduler (v1.8.47 — Etapa 1, sem rotas)
+│   │   ├── __init__.py      # API pública do pacote
+│   │   ├── registry.py      # @task + registo/descoberta de tarefas
+│   │   ├── schedules.py     # diario/semanal/mensal/intervalo/cron (CronTrigger do APScheduler)
+│   │   ├── models.py        # BD própria instance/tasks.db (execução, config, pedido, heartbeat)
+│   │   └── executor.py      # execução, retry/timeout, idempotência e pedidos manuais
 │   ├── notas/               # Blueprint Notas
 │   │   ├── __init__.py
 │   │   ├── models.py        # Nota, ItemChecklist, EtiquetaNota
@@ -376,11 +390,17 @@ pipe-app/
 │   ├── test_resumo_diario.py          # 8 testes (serviço, isolamento, datas e limite de texto)
 │   ├── test_resumo_diario_fase2.py     # 16 testes (configuração, rotas, Telegram e rate limits)
 │   ├── test_resumo_diario_fase3.py     # 8 testes (elegibilidade, envio automático, simulação e datas)
+│   ├── test_tasks_registry.py          # 13 testes (registo e descoberta de tarefas)
+│   ├── test_tasks_schedules.py         # 21 testes (agendamentos e CronTrigger do APScheduler)
+│   ├── test_tasks_models.py            # 18 testes (persistência em tasks.db)
+│   ├── test_tasks_executor.py          # 14 testes (executor, timeout e idempotência)
+│   ├── test_tasks_pedidos.py           # 11 testes (pedidos manuais e recuperação)
 │   └── smoke/                 # smoke tests (ex.: test smoke api de conversoes)
 ├── migrations/             # Flask-Migrate — baseline + revisões incrementais
 │   └── versions/           # baseline 3b14f5bd26a5; c420a200f2f2 (Meteorologia); 3058f716df40 + 8f3b90a1c2d4 (Resumo Diário)
 ├── .env.example
 ├── requirements.txt
+├── requirements-dev.txt    # só testes (pytest) — não entra na imagem de produção
 └── README.md
 
 ```
@@ -523,6 +543,13 @@ pipe-app/
   | `tarefa_combustiveis` | Terças-feiras | Actualiza preços dos postos (via API Aberta), respeitando o intervalo mínimo de 1x/dia por terça |
   | `tarefa_calendario` | Todos os dias | Lembretes de eventos no dia anterior («Amanhã») e no dia («Hoje»); ignora eventos já iniciados e respeita o toggle `notificar` |
 
+### Núcleo do Task Scheduler (`app/tasks/`) — v1.8.47, Etapa 1
+
+- Núcleo isolado, sem rotas nem ligação ao `scripts/pipe_tasks.py`; o scheduler e os jobs concretos entram nas etapas seguintes.
+- Registo por decorador `@task(...)` (id, nome, agendamento, timeout, tentativas); `descobrir()` importa `app/tasks/jobs` quando existir e tolera a sua ausência.
+- Agendamentos `diario`, `semanal`, `mensal`, `intervalo` e `cron`; as expressões cron são validadas pelo `CronTrigger` do APScheduler 3.11 (sem parser próprio) e todos os agendamentos usam `Europe/Lisbon`.
+- Persistência própria `instance/tasks.db` (engine SQLAlchemy independente; WAL em ficheiros novos com `busy_timeout=5000`): `task_execution`, `task_config`, `task_pedido`, `task_heartbeat`. Executor com retry, timeout sem sobreposição de tentativas, reserva da chave de idempotência antes do corpo e recuperação de pedidos/execuções abandonados.
+
 ### Autenticação 2FA
 
 - Telegram, Email, TOTP (`pyotp` + `qrcode`)
@@ -576,6 +603,8 @@ pipe-app/
 ---
 
 ## Testes
+
+- **Validação da v1.8.47 (2026-12-01, núcleo do Task Scheduler):** 77 testes novos (`test_tasks_registry.py` 13, `test_tasks_schedules.py` 21, `test_tasks_models.py` 18, `test_tasks_executor.py` 14, `test_tasks_pedidos.py` 11) aprovados a partir de TDD. Suite completa — **570 passaram, 26 falharam, 3 ignorados**; as 26 falhas são as pré-existentes (25 em `test_assistente_combustiveis.py` e 1 em `test_convites_email.py`), sem regressões novas. Execução em contentor `python:3.12-slim` (pytest 8.4.2, APScheduler 3.11.3); nenhum teste criou ficheiros em `instance/`.
 
 - **Validação da v1.8.16 (2026-10-18):** `test_assistente_edicao.py` + `test_assistente_registo.py`: **22 passaram, 25 subtests passaram**. Suite integral: **371 passaram, 1 ignorado, 25 falharam** (todas em `test_assistente_combustiveis.py`); 33 subtests passaram. `git diff --check` limpo. A referência remota não pôde ser actualizada por falta de permissão em `.git/FETCH_HEAD`.
 
@@ -725,6 +754,7 @@ Padrões: AJAX via `'X-CSRFToken': '{{ csrf_token() }}'` + `request.get_json()`;
 1. **Extensão Chrome do Cofre:** concluir o teste ponta a ponta em produção — iniciar sessão no PIPE, desbloquear o Cofre, preencher credenciais num site, confirmar CORS e que a chave do Cofre não aparece nos cookies; validar também a expiração da captura pendente após 15 minutos.
 2. Futuras alterações de schema seguem Flask-Migrate; nunca editar a baseline `3b14f5bd26a5`.
 3. Manter `CHANGELOG.md` actualizado com cada versão.
+4. **Task Scheduler — Etapa 2** (scheduler/worker e API de administração), a iniciar só após aprovação; a Etapa 3 migra os jobs e faz o corte controlado de `scripts/pipe_tasks.py` para o worker, sem sobreposição de execuções que notificam.
 
 ---
 
@@ -736,6 +766,7 @@ Padrões: AJAX via `'X-CSRFToken': '{{ csrf_token() }}'` + `request.get_json()`;
 - requests, python-telegram-bot
 - Pillow, pillow_heif
 - cryptography, bcrypt, flask-cors
+- APScheduler 3.11 (agendamentos do Task Scheduler — validação de cron e triggers; `app/tasks/`)
 
 ## Contexto técnico
 

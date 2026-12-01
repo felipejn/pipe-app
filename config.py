@@ -19,6 +19,12 @@ class Config:
     SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL') or \
         'sqlite:///' + os.path.join(BASE_DIR, 'instance', 'pipe.db')
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+
+    # Base de dados do sistema de tarefas (scheduler) — separada da funcional.
+    # O worker e a futura API de administração partilham este caminho via
+    # variável de ambiente; nunca toca em pipe.db.
+    TASKS_DATABASE_URI = os.environ.get('TASKS_DATABASE_URI') or \
+        'sqlite:///' + os.path.join(BASE_DIR, 'instance', 'tasks.db')
     MAX_CONTENT_LENGTH = 55 * 1024 * 1024
     MAX_UPLOAD_TOTAL_BYTES = 50 * 1024 * 1024
     MAX_CSV_BYTES = 5 * 1024 * 1024
@@ -86,6 +92,9 @@ class TestingConfig(Config):
     DEBUG = False
     WTF_CSRF_ENABLED = False
     SQLALCHEMY_DATABASE_URI = 'sqlite:///:memory:'
+
+    # BD de tarefas dos testes: memória — nenhum teste cria instance/tasks.db
+    TASKS_DATABASE_URI = 'sqlite:///:memory:'
 
     # Cofre — sem extensões Chrome autorizadas nos testes
     COFRE_CORS_ORIGINS = ''

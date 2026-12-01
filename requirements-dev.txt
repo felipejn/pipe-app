@@ -1,0 +1,2 @@
+# Dependências de desenvolvimento/testes — NÃO entram na imagem de produção.
+pytest==8.4.2

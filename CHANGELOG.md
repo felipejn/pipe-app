@@ -6,6 +6,25 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+## [v1.8.47] — 2026-12-01
+Criado o núcleo do sistema modular de tarefas agendadas (Etapa 1 de 3), ainda sem ligação à aplicação web nem ao `scripts/pipe_tasks.py`.
+
+**Adicionado**
+- Pacote `app/tasks/`: registo de tarefas por decorador `@task`, agendamentos `diario/semanal/mensal/intervalo/cron` validados pelo `CronTrigger` do APScheduler 3.11 (fuso `Europe/Lisbon`), persistência própria e executor.
+- BD própria `instance/tasks.db`, independente da funcional: histórico de execuções (`task_execution`), configuração por tarefa (`task_config`), pedidos manuais (`task_pedido`) e heartbeat (`task_heartbeat`). Em ficheiros novos nasce em WAL com `busy_timeout=5000`; a `pipe.db` não é alterada.
+- Executor com tentativas, timeout sem sobreposição (uma tentativa ainda activa impede retry e a execução fica `bloqueada`), reserva da chave de idempotência antes do corpo correr, claim atómico de pedidos com lease, recuperação de pedidos abandonados (até 3 tentativas) e reconciliação de execuções órfãs no arranque.
+- `TASKS_DATABASE_URI` em `config.py` (produção `instance/tasks.db`, testes em memória); `APScheduler>=3.11,<4` em `requirements.txt`; novo `requirements-dev.txt` (só `pytest`, fora da imagem de produção).
+
+**Validação**
+- 77 testes novos (`tests/test_tasks_*.py`) aprovados a partir de TDD. Suite completa: 570 passaram, 26 falharam e 3 ignorados — as mesmas 26 falhas pré-existentes (25 em `test_assistente_combustiveis.py` e 1 em `test_convites_email.py`), sem regressões.
+- Execução em contentor `python:3.12-slim` (o host não tem pip/venv). Nenhum teste criou ficheiros em `instance/`; a BD funcional ficou intocada.
+
+**Notas de deploy**
+- Sem migração da BD funcional. No servidor Ubuntu / PythonAnywhere: `git pull`, `pip install -r requirements.txt` (nova dependência APScheduler) e Reload — não instalar `requirements-dev.txt` em produção. Nada muda operacionalmente até a Etapa 2 ligar o scheduler; `scripts/pipe_tasks.py` continua a ser a única scheduled task.
+- A activação de WAL em `pipe.db` não faz parte desta versão; quando necessária, será uma operação controlada com backup e verificação prévios.
+
+---
+
 ## [v1.8.46] — 2026-12-01
 Corrigidos os URLs API do módulo Passwords/Cofre, eliminando a barra duplicada antes de `/api/`.
 
