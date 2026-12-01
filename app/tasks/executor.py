@@ -14,6 +14,8 @@ import traceback
 from dataclasses import dataclass
 from typing import Optional
 
+from flask import current_app, has_app_context
+
 from app.tasks import models, registry
 from app.tasks.registry import TaskSpec
 
@@ -50,6 +52,16 @@ class Executor:
     def _sessao(self):
         return models.obter_sessao(self.uri)
 
+    @staticmethod
+    def _armado() -> bool:
+        """Só o valor literal ``1`` autoriza a execução de código de negócio."""
+        if has_app_context():
+            valor = current_app.config.get('PIPE_TASKS_ARMADO', '0')
+        else:
+            import os
+            valor = os.environ.get('PIPE_TASKS_ARMADO', '0')
+        return str(valor).strip() == '1'
+
     def _lock_da_tarefa(self, task_id: str) -> threading.Lock:
         with self._locks_guarda:
             lock = self._locks.get(task_id)
@@ -85,6 +97,10 @@ class Executor:
         `chave` é a chave de idempotência; reservada (commit) ANTES do corpo.
         `pedido_id` liga a execução ao pedido manual que a originou.
         """
+        if not self._armado():
+            return ResultadoExecucao(
+                estado='ignorada',
+                erro='execução bloqueada: PIPE_TASKS_ARMADO não está activo.')
         spec = registry.obter_task(task_id)   # levanta ErroRegisto se desconhecida
         timeout = float(timeout_s or spec.timeout_s)
         max_tentativas = int(tentativas_max or spec.tentativas_max)
@@ -248,6 +264,10 @@ class Executor:
         Devolve `None` quando o pedido não está disponível (já reclamado,
         inexistente ou terminado).
         """
+        # A protecção ocorre antes do claim: desarmado, o pedido continua
+        # pendente e pode ser diagnosticado ou processado numa fase futura.
+        if not self._armado():
+            return None
         with self._sessao() as sessao:
             pedido = models.reclamar_pedido(
                 sessao, pedido_id=pedido_id, worker_id=self.worker_id,
@@ -270,11 +290,24 @@ class Executor:
         with self._sessao() as sessao:
             pedido = sessao.get(models.TaskPedido, pedido_id)
             if pedido is not None:
-                pedido.estado = ('processado' if resultado.estado == 'sucesso'
-                                 else 'falhou')
-                pedido.execucao_id = resultado.execucao_id
-                pedido.lease_expira_em = None
-                pedido.erro = resultado.erro
+                if (resultado.estado == 'bloqueada'
+                        and resultado.execucao_id is None):
+                    # A tarefa já estava bloqueada nesta instância; nenhuma
+                    # tentativa de negócio começou. Repor o pedido na fila sem
+                    # consumir o orçamento de recuperação.
+                    pedido.estado = 'pendente'
+                    pedido.tentativas = max(0, pedido.tentativas - 1)
+                    pedido.worker_id = None
+                    pedido.reclamado_em = None
+                    pedido.lease_expira_em = None
+                    pedido.erro = resultado.erro
+                else:
+                    pedido.estado = (
+                        'processado' if resultado.estado == 'sucesso'
+                        else 'falhou')
+                    pedido.execucao_id = resultado.execucao_id
+                    pedido.lease_expira_em = None
+                    pedido.erro = resultado.erro
             sessao.commit()
         return resultado
 

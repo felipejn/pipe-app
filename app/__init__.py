@@ -208,7 +208,9 @@ def create_app(config_name='default'):
         # duas vezes. A existência da tabela é checada antes de qualquer acesso.
         try:
             from sqlalchemy import inspect
-            if inspect(db.engine).has_table('combustiveis_estado_atualizacao'):
+            worker_isolado = os.environ.get('PIPE_TASKS_WORKER_PROCESS') == '1'
+            if not worker_isolado and inspect(db.engine).has_table(
+                    'combustiveis_estado_atualizacao'):
                 from app.combustiveis.models import EstadoAtualizacaoCombustiveis
                 if EstadoAtualizacaoCombustiveis.query.get(1) is None:
                     db.session.add(EstadoAtualizacaoCombustiveis(id=1))

@@ -16,7 +16,9 @@ from app.tasks.registry import task
 
 
 @pytest.fixture(autouse=True)
-def _registo_limpo():
+def _registo_limpo(monkeypatch):
+    # A fila só pode encaminhar pedidos nos testes que simulam o worker armado.
+    monkeypatch.setenv('PIPE_TASKS_ARMADO', '1')
     registry.limpar_registo()
     yield
     registry.limpar_registo()

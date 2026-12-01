@@ -8,6 +8,10 @@ load_dotenv(os.path.join(os.path.abspath(os.path.dirname(__file__)), '.env'))
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
 class Config:
+    # A nova infraestrutura fica desarmada por omissão. O worker desta etapa
+    # também fixa explicitamente este valor a 0 no seu processo.
+    PIPE_TASKS_ARMADO = os.environ.get('PIPE_TASKS_ARMADO', '0')
+
     # OpenWeather API
     OPENWEATHER_API_KEY = os.environ.get('OPENWEATHER_API_KEY')
 

@@ -6,6 +6,25 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+## [v1.8.48] — 2026-12-01
+Implementada a Etapa 2 do sistema modular de tarefas: scheduler, worker independente e polling, mantidos desarmados.
+
+**Adicionado**
+- `app/tasks/scheduler.py`: `BlockingScheduler` APScheduler 3.x em `Europe/Lisbon`, agendamentos do registry e de `task_config`, com coalescência, uma instância por tarefa e tolerância explícita a atrasos.
+- `app/tasks/polling.py`: consulta periódica da fila, claim atómico pelo executor e recuperação de pedidos com lease expirada. Pedidos permanecem pendentes se o executor estiver desarmado; contenção local não os marca como falhados.
+- `app/tasks/worker.py`: processo `python -m app.tasks.worker`, heartbeat e encerramento controlado por sinais, fora do Gunicorn. O arranque evita o seed da BD funcional.
+- `PIPE_TASKS_ARMADO=0` em `config.py` e `.env.example`; o worker fixa esse valor nesta etapa e o executor bloqueia a execução no ponto de entrada.
+- Serviço `pipe-worker` acrescentado ao Compose local, com imagem partilhada, `.env`, volume `instance` partilhado, limites de recursos, reinício automático e sem portas.
+- 12 testes de runtime para scheduler, polling, armamento, recuperação, heartbeat e encerramento.
+
+**Validação**
+- Testes de runtime: 12 passaram. Suite completa: 583 passaram, 25 falharam e 3 foram ignorados. Mantêm-se as 25 falhas conhecidas de `test_assistente_combustiveis.py`; a falha de Convites da baseline não se reproduziu.
+- Testes executados numa cópia isolada sem `.env` nem `instance` real, com BD temporária; nenhuma tarefa de negócio foi executada. `git diff --check`, sintaxe Python e validação YAML do Compose passaram.
+- Revisão de código sem problemas críticos ou importantes pendentes. Não houve migração ou alteração à BD funcional.
+
+**Notas de deploy**
+- O `docker-compose.yml` é local e não rastreado; a definição `pipe-worker` fica fora do commit e tem de estar presente na configuração Compose do servidor. Depois do `git pull`, executar `docker compose up -d --build pipe pipe-worker`; confirmar com `docker compose ps` e `docker compose logs --tail=100 pipe-worker`. `git pull` sozinho não basta. Manter `PIPE_TASKS_ARMADO=0`; a scheduled task do PythonAnywhere continua responsável pelas tarefas reais.
+
 ## [v1.8.47] — 2026-12-01
 Criado o núcleo do sistema modular de tarefas agendadas (Etapa 1 de 3), ainda sem ligação à aplicação web nem ao `scripts/pipe_tasks.py`.
 

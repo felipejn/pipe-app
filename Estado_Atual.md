@@ -1,4 +1,12 @@
-# PIPE — Estado Actual do Projecto — v1.8.47
+# PIPE — Estado Actual do Projecto — v1.8.48
+
+## Versão v1.8.48 — 2026-12-01
+
+- Concluída a Etapa 2 da infraestrutura de tarefas: scheduler `BlockingScheduler` do APScheduler 3.x em `Europe/Lisbon`, polling da fila manual e worker independente do Gunicorn, com heartbeat e encerramento por `SIGTERM`/`SIGINT`.
+- O scheduler carrega os agendamentos do registry e overrides em `task_config`, com `coalesce=True`, `max_instances=1` e `misfire_grace_time=60`. O polling usa o claim atómico e a recuperação de leases da Etapa 1. Disputas locais devolvem o pedido à fila sem consumir tentativa.
+- `PIPE_TASKS_ARMADO=0` é o valor inicial e obrigatório do worker nesta etapa. A verificação está no executor: agendamentos não executam tarefas de negócio e pedidos manuais ficam pendentes, sem claim. A inicialização do worker também evita o seed na BD funcional.
+- Acrescentados 12 testes de runtime com `create_app('testing')` e `tasks.db` isolada. Validação: testes do runtime — 12 passaram; suite completa — 583 passaram, 25 falharam e 3 foram ignorados. As 25 falhas são as conhecidas em `test_assistente_combustiveis.py`; a falha histórica de Convites não se reproduziu. Contentor de testes sem `.env` nem `instance` reais; `git diff --check` e YAML do Compose válidos.
+- Sem migração ou escrita na BD funcional; não foram migradas nem executadas tarefas de negócio. O `docker-compose.yml` do ambiente continua local e não rastreado, pelo que a definição de `pipe-worker` não faz parte deste commit. No servidor, actualizar essa configuração local e executar `docker compose up -d --build pipe pipe-worker`; confirmar os dois serviços com `docker compose ps` e verificar `docker compose logs --tail=100 pipe-worker`. O worker mantém-se desarmado.
 
 ## Versão v1.8.47 — 2026-12-01
 
