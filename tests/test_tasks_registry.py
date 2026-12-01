@@ -159,6 +159,7 @@ def test_descobrir_importa_o_pacote_de_jobs(tmp_path, monkeypatch):
     assert 't_descoberta' in [s.id for s in registadas]
 
 
-def test_descobrir_sem_pacote_devolve_lista_vazia():
-    # Ainda não existe app/tasks/jobs (criado na Etapa 3) — não pode rebentar.
-    assert descobrir() == []
+def test_descobrir_pacote_predefinido_regista_jobs():
+    # A descoberta predefinida importa os jobs de negócio da Etapa 3.
+    ids = {spec.id for spec in descobrir()}
+    assert {'euromilhoes', 'combustiveis', 'pipeline_manha'} <= ids

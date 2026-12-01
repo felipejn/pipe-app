@@ -224,7 +224,7 @@ def test_calendario_avisa_no_dia(app, enviar):
             return datetime.combine(hoje, time(9, 0))
 
     # Evento às 15:00 desse dia: date(data_inicio) == hoje e 15:00 > agora (09:00).
-    with mock.patch.object(pipe_tasks, 'datetime', _DatetimeFixo):
+    with mock.patch('app.tasks.jobs.notificacoes.datetime', _DatetimeFixo):
         e = _criar_evento(user, datetime.combine(hoje, time(15, 0)), titulo='Consulta')
         pipe_tasks.tarefa_calendario(hoje)
 

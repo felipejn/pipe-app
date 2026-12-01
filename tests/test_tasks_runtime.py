@@ -153,6 +153,24 @@ def test_callback_do_scheduler_respeita_modo_desarmado(runtime):
         assert sessao.query(models.TaskRun).count() == 0
 
 
+def test_executor_preserva_contexto_flask_na_thread_da_tarefa(runtime):
+    from flask import current_app
+
+    app, uri = runtime
+    app.config['PIPE_TASKS_ARMADO'] = '1'
+    vistos = []
+
+    @task(id='contexto_flask', nome='Contexto Flask')
+    def executar():
+        vistos.append(current_app.name)
+
+    with app.app_context():
+        resultado = Executor(uri).executar('contexto_flask')
+
+    assert resultado.estado == 'sucesso'
+    assert vistos == [app.name]
+
+
 def test_polling_deixa_fila_intacta_quando_desarmado(runtime):
     from app.tasks.polling import PollerPedidos
 

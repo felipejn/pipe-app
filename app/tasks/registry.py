@@ -6,6 +6,7 @@ núcleo precise de conhecer os jobs concretos. Adicionar uma tarefa = criar
 `app/tasks/jobs/<tarefa>.py` com um `@task`; nada mais.
 """
 import importlib
+import pkgutil
 import re
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -128,7 +129,28 @@ def descobrir(pacote: str = 'app.tasks.jobs') -> list:
     (arranque inicial, antes da migração dos jobs), devolve lista vazia.
     """
     try:
-        importlib.import_module(pacote)
+        modulo = importlib.import_module(pacote)
+        # A reposição do registry em testes/reload não deve tornar jobs já
+        # importados invisíveis. Só recarrega submódulos cujos IDs faltam.
+        if hasattr(modulo, '__path__'):
+            submodulos = [nome for _, nome, _ in pkgutil.iter_modules(
+                modulo.__path__, pacote + '.')]
+            if submodulos:
+                prefixo = pacote + '.'
+                nomes_jobs = getattr(
+                    modulo, 'TASK_MODULES',
+                    tuple(nome[len(prefixo):] for nome in submodulos))
+                modulos = [prefixo + nome for nome in nomes_jobs]
+                esperados = set(nomes_jobs)
+                presentes = {getattr(spec.funcao, '__module__', '').rsplit('.', 1)[-1]
+                             for spec in listar_tasks()}
+                if esperados - presentes:
+                    for nome in modulos:
+                        submodulo = importlib.import_module(nome)
+                        for spec in list(_REGISTO.values()):
+                            if getattr(spec.funcao, '__module__', None) == nome:
+                                _REGISTO.pop(spec.id, None)
+                        importlib.reload(submodulo)
     except ModuleNotFoundError as erro:
         # Só tolera o pacote em si a faltar; uma dependência em falta de um
         # job tem de rebentar à vista, não ser engolida silenciosamente.

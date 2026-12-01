@@ -6,6 +6,26 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+## [v1.8.49] — 2026-12-01
+Concluída a Etapa 3 do sistema modular de tarefas, mantendo o worker desarmado e o PythonAnywhere como único executor real.
+
+**Adicionado**
+- Jobs `euromilhoes`, `combustiveis` e `pipeline_manha`, com agendamentos em `Europe/Lisbon`. A pipeline serial preserva a ordem Resumo Diário → Tarefas → Calendário, a passagem de `recebidos` e o registo de falhas parciais.
+- Estado do sorteio e entregas individuais por utilizador/canal nas tabelas `euromilhoes_sorteios` e `euromilhoes_entregas`, exclusivamente em `tasks.db`. A consulta repete-se a cada 15 minutos entre 07:00 e 19:00; as entregas têm lease concorrente, retoma após reinício e máximo de três tentativas com intervalos de 5 e 30 minutos.
+- Rotinas de avisos de Tarefas e Calendário extraídas para `app/tasks/jobs/notificacoes.py`; `scripts/pipe_tasks.py` mantém ponto de entrada, parâmetros e wrappers compatíveis.
+- Contexto Flask propagado à thread do executor e descoberta do registry resiliente a reposições do registo.
+
+**Validação**
+- Testes focados de jobs, runtime, registry e compatibilidade legada: 64 passaram. Suite completa: 600 passaram, 25 falharam e 3 foram ignorados. As 25 falhas são as conhecidas de `tests/test_assistente_combustiveis.py`, sem regressões novas.
+- Concorrência da lease, retoma de lease expirada, retries por canal, canais confirmados, falha após aceitação externa e antes da confirmação local, janela de resultados e pipeline parcial cobertos por testes. `compileall` e `git diff --check` limpos.
+- Testes executados em contentor numa cópia temporária sem `.env`, `instance` ou BD de produção; chamadas externas e notificações mockadas. Não foram executadas tarefas reais.
+
+**Notas de deploy**
+- Sem migração ou alteração à BD funcional `pipe.db`; as novas tabelas são criadas na BD própria `tasks.db`. No PythonAnywhere, após push, `git pull` basta para o script agendado usar os módulos novos; não alterar nem desactivar a scheduled task. Não foi feito deploy nem corte operacional.
+- Para uma futura instalação do worker no home server, a configuração Compose local terá de incluir os serviços `pipe` e `pipe-worker`; executar `docker compose up -d --build pipe pipe-worker` e verificar `docker compose ps` e `docker compose logs --tail=100 pipe-worker`. Manter `PIPE_TASKS_ARMADO=0` até aprovação do procedimento de corte.
+
+---
+
 ## [v1.8.48] — 2026-12-01
 Implementada a Etapa 2 do sistema modular de tarefas: scheduler, worker independente e polling, mantidos desarmados.
 

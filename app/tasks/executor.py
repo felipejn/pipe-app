@@ -205,10 +205,15 @@ class Executor:
                           timeout: float) -> tuple:
         """Corre o corpo numa thread própria; devolve (estado, msg, erro, thr)."""
         resultado = {}
+        app = current_app._get_current_object() if has_app_context() else None
 
         def corpo():
             try:
-                valor = spec.funcao()
+                if app is None:
+                    valor = spec.funcao()
+                else:
+                    with app.app_context():
+                        valor = spec.funcao()
                 resultado['estado'] = 'sucesso'
                 resultado['mensagem'] = (None if valor is None
                                          else str(valor)[:2000])

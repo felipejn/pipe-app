@@ -16,9 +16,9 @@ Decisões de desenho (Etapa 1 aprovada):
 - Nunca cria esquemas em `instance/` nos testes: `TestingConfig` usa memória.
 """
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import (Boolean, DateTime, Float, Integer, String, Text,
+from sqlalchemy import (Boolean, Date, DateTime, Float, Integer, String, Text,
                         UniqueConstraint, create_engine, event, select,
                         update)
 from sqlalchemy.engine import Engine
@@ -126,6 +126,40 @@ class Heartbeat(Base):
     worker_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     atualizado_em: Mapped[datetime] = mapped_column(DateTime,
                                                     nullable=False)
+
+
+class EuromilhoesSorteio(Base):
+    """Coordenação persistente de um sorteio; vive exclusivamente em tasks.db."""
+    __tablename__ = 'euromilhoes_sorteios'
+
+    data_sorteio: Mapped[date] = mapped_column(Date, primary_key=True)
+    estado: Mapped[str] = mapped_column(String(32), nullable=False,
+                                        default='aguarda_resultados')
+    proxima_consulta: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    lease_owner: Mapped[str] = mapped_column(String(64), nullable=True)
+    lease_expira_em: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    erro: Mapped[str] = mapped_column(Text, nullable=True)
+    resultados_json: Mapped[str] = mapped_column(Text, nullable=True)
+
+
+class EuromilhoesEntrega(Base):
+    """Estado independente de entrega por sorteio, utilizador e canal."""
+    __tablename__ = 'euromilhoes_entregas'
+    __table_args__ = (UniqueConstraint(
+        'data_sorteio', 'user_id', 'canal', name='uq_euro_entrega'),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    data_sorteio: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    canal: Mapped[str] = mapped_column(String(16), nullable=False)
+    estado: Mapped[str] = mapped_column(String(24), nullable=False,
+                                        default='pendente')
+    tentativas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    proxima_tentativa: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    message_id: Mapped[str] = mapped_column(String(128), nullable=True)
+    erro: Mapped[str] = mapped_column(Text, nullable=True)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
 # ── Engines e sessões (cache por URI) ──────────────────────────────────────

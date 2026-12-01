@@ -1,4 +1,12 @@
-# PIPE — Estado Actual do Projecto — v1.8.48
+# PIPE — Estado Actual do Projecto — v1.8.49
+
+## Versão v1.8.49 — 2026-12-01
+
+- Concluída a Etapa 3: jobs de Euromilhões, Combustíveis e `pipeline_manha` registados no scheduler. A pipeline executa Resumo Diário → avisos de Tarefas → Calendário, passando `recebidos` e continuando após falhas parciais. As rotinas de Tarefas e Calendário foram extraídas para `app/tasks/jobs/notificacoes.py`; `scripts/pipe_tasks.py` mantém as funções e opções CLI legadas como wrappers compatíveis com o PythonAnywhere.
+- O Euromilhões usa `euromilhoes_sorteios` e `euromilhoes_entregas` exclusivamente em `tasks.db`. Consulta a API de 15 em 15 minutos entre as 07:00 e as 19:00 em dias de sorteio; estado e resultados persistem para retoma. A lease atómica impede processamento concorrente. As entregas são controladas por utilizador e canal, com três tentativas no máximo e esperas de 5 e 30 minutos; canais confirmados não são repetidos. Uma falha entre aceitação externa e confirmação local deixa resultado incerto e pode duplicar a mensagem, pois os canais actuais não oferecem chave de idempotência confirmada.
+- O executor propaga o contexto Flask às threads de execução e o registry volta a descobrir jobs depois de uma reposição do registo.
+- Testes focados — 64 passaram. Suite completa — 600 passaram, 25 falharam e 3 foram ignorados; as 25 falhas são as conhecidas em `test_assistente_combustiveis.py`, sem novas falhas. `compileall` e `git diff --check` limpos. Testes numa cópia temporária sem `.env`, `instance` ou BD de produção, com mocks e chave fictícia para Meteorologia.
+- Persistência nova apenas em `tasks.db`; sem migração ou alteração à estrutura/dados de `pipe.db`. `PIPE_TASKS_ARMADO=0`; não se executaram tarefas reais, recolhas ou notificações e não houve corte operacional. PythonAnywhere continua como executor real. No PythonAnywhere, após o push, `git pull` actualiza o script e os módulos chamados; não é necessária migração nem alteração da scheduled task. Para disponibilizar o worker numa fase posterior, a configuração Compose local do servidor terá de incluir os serviços e executar `docker compose up -d --build pipe pipe-worker`; confirmar com `docker compose ps` e `docker compose logs --tail=100 pipe-worker`. Manter desarmado até ao procedimento de corte aprovado.
 
 ## Versão v1.8.48 — 2026-12-01
 
