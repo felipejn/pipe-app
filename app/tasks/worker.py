@@ -30,11 +30,7 @@ class WorkerTarefas:
     def inicializar(self, uri=None):
         if self.app is None:
             os.environ['PIPE_TASKS_WORKER_PROCESS'] = '1'
-            os.environ['PIPE_TASKS_ARMADO'] = '0'
             self.app = create_app()
-        # Esta versão só permite arrancar o worker desarmado, mesmo que o
-        # ficheiro de ambiente contenha acidentalmente outro valor.
-        self.app.config['PIPE_TASKS_ARMADO'] = '0'
         self.app.config['TASKS_WORKER_PROCESS'] = True
         self._uri = uri or self.app.config.get('TASKS_DATABASE_URI')
         with self.app.app_context():

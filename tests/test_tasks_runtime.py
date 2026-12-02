@@ -274,7 +274,7 @@ def test_worker_actualiza_heartbeat_e_encerramento_e_controlado(runtime):
     from app.tasks.worker import WorkerTarefas
 
     app, uri = runtime
-    app.config['PIPE_TASKS_ARMADO'] = '1'
+    app.config['PIPE_TASKS_ARMADO'] = '0'
     worker = WorkerTarefas(app=app, intervalo_polling_s=0.02,
                            intervalo_heartbeat_s=0.02)
     worker.inicializar(uri=uri)
@@ -295,20 +295,105 @@ def test_worker_actualiza_heartbeat_e_encerramento_e_controlado(runtime):
     assert not worker.scheduler.ativo
 
 
-def test_worker_fabrica_app_e_forca_armamento_zero(runtime, monkeypatch):
+def test_worker_respeita_armamento_do_ambiente(runtime, monkeypatch):
+    """O worker cria a app via create_app() e respeita PIPE_TASKS_ARMADO do ambiente."""
+    import os
+    from app import create_app
     import app.tasks.worker as modulo_worker
     from app.tasks.worker import WorkerTarefas
 
-    app, uri = runtime
-    app.config['PIPE_TASKS_ARMADO'] = '1'
-    monkeypatch.setattr(modulo_worker, 'create_app', lambda: app)
-    monkeypatch.setitem(os.environ, 'PIPE_TASKS_ARMADO', '1')
-    monkeypatch.setitem(os.environ, 'PIPE_TASKS_WORKER_PROCESS', '0')
+    _, uri = runtime
+
+    # O worker chama create_app() sem app injetada; create_app lê o ambiente
+    # via config.py. Para simular, definimos o valor na app criada e o worker
+    # deve preservá-lo sem sobrescrever.
+    app_criada = create_app('testing')
+    app_criada.config['TASKS_DATABASE_URI'] = uri
+    app_criada.config['PIPE_TASKS_ARMADO'] = '1'
+    monkeypatch.setattr(modulo_worker, 'create_app', lambda: app_criada)
 
     worker = WorkerTarefas()
     worker.inicializar(uri=uri)
 
-    assert app.config['PIPE_TASKS_ARMADO'] == '0'
-    assert os.environ['PIPE_TASKS_ARMADO'] == '0'
-    assert os.environ['PIPE_TASKS_WORKER_PROCESS'] == '1'
+    assert worker.app.config['PIPE_TASKS_ARMADO'] == '1'
     worker.encerrar()
+
+
+def test_worker_nao_sobrescreve_app_injetada(runtime):
+    """Quando a app é injetada, o worker não altera PIPE_TASKS_ARMADO."""
+    from app.tasks.worker import WorkerTarefas
+
+    app, uri = runtime
+    app.config['PIPE_TASKS_ARMADO'] = '1'
+
+    worker = WorkerTarefas(app=app)
+    worker.inicializar(uri=uri)
+
+    assert app.config['PIPE_TASKS_ARMADO'] == '1'
+    worker.encerrar()
+
+
+def test_armamento_variavel_ausente_valor_default_zero(monkeypatch):
+    """Sem PIPE_TASKS_ARMADO no ambiente, create_app() usa o default '0'."""
+    import os
+    from app import create_app
+
+    monkeypatch.delenv('PIPE_TASKS_ARMADO', raising=False)
+    app = create_app('testing')
+    assert app.config['PIPE_TASKS_ARMADO'] == '0'
+
+
+def test_armamento_variavel_zero_desarmado(monkeypatch):
+    """PIPE_TASKS_ARMADO='0' → worker desarmado."""
+    import os
+    from app import create_app
+
+    monkeypatch.setenv('PIPE_TASKS_ARMADO', '0')
+    app = create_app('testing')
+    assert app.config['PIPE_TASKS_ARMADO'] == '0'
+
+
+def test_armamento_variavel_um_armado(monkeypatch):
+    """PIPE_TASKS_ARMADO='1' → executor reconhece como armado."""
+    import os
+    from app.tasks.executor import Executor
+
+    monkeypatch.setenv('PIPE_TASKS_ARMADO', '1')
+    assert Executor._armado() is True
+
+
+def test_executor_recusa_execucao_desarmado(runtime):
+    """Executor recusa executar quando PIPE_TASKS_ARMADO != '1'."""
+    from app.tasks.registry import task
+
+    app, uri = runtime
+
+    @task(id='t_desarmado', nome='Desarmado')
+    def executar():
+        raise AssertionError('o corpo da tarefa não deve correr desarmado')
+
+    executor = Executor(uri)
+    r = executor.executar('t_desarmado')
+
+    assert r.estado == 'ignorada'
+    assert 'não está activo' in r.erro
+
+
+@pytest.mark.parametrize('valor_invalido', ['2', 'true', '', '0', 'FALSE', 'sim'])
+def test_executor_recusa_execucao_valor_invalido(monkeypatch, runtime, valor_invalido):
+    """Qualquer valor diferente de '1' bloqueia a execução."""
+    import os
+    from app.tasks.registry import task
+
+    app, uri = runtime
+    monkeypatch.setenv('PIPE_TASKS_ARMADO', valor_invalido)
+
+    @task(id='t_invalido', nome='Valor inválido')
+    def executar():
+        raise AssertionError('o corpo da tarefa não deve correr com valor inválido')
+
+    executor = Executor(uri)
+    r = executor.executar('t_invalido')
+
+    assert r.estado == 'ignorada'
+    assert 'não está activo' in r.erro

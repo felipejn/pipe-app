@@ -6,6 +6,23 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+## [v1.8.51] — 2026-12-02
+Corrigido o controlo de ativação do worker (Etapa 1): o worker agora respeita `PIPE_TASKS_ARMADO` recebido do ambiente em vez de impor `'0'`.
+
+**Alterado**
+- `app/tasks/worker.py`: removida a imposição `os.environ['PIPE_TASKS_ARMADO'] = '0'` antes de `create_app()` e removida a imposição `self.app.config['PIPE_TASKS_ARMADO'] = '0'` após a criação/injeção da aplicação. O worker deixa de anular a configuração recebida do ambiente.
+- `tests/test_tasks_runtime.py`: acrescidos testes para validar o comportamento (variável ausente → desarmado, `'0'` → desarmado, `'1'` → armado, valores inválidos → bloqueados, app injetada → config preservada, executor recusa execução desarmado).
+
+**Validação**
+- Testes de `tests/test_tasks_runtime.py`: 24 passaram (incluindo 6 casos parametrizados de valores inválidos).
+- Suite completa: 652 passaram, 26 falharam e 3 ignorados — as 26 falhas são preexistentes (25 em `test_assistente_combustiveis.py` e 1 em `test_convites_email.py`), sem regressões novas.
+- Executado em contentor `python:3.12-slim` sobre cópia temporária sem `.env`, `instance` ou BD de produção. Não foram executadas tarefas reais. `git diff --check` limpo.
+
+**Notas de deploy**
+- Sem alteração à BD funcional. O worker mantém-se desarmado por padrão (`PIPE_TASKS_ARMADO=0`). Não foi criado nem iniciado o contentor `pipe-worker`.
+
+---
+
 ## [v1.8.50] — 2026-12-02
 Concluída a Etapa 4: backups consistentes, verificados e com retenção da BD funcional, mantendo o worker desarmado e o PythonAnywhere como único executor real.
 
