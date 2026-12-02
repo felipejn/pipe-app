@@ -6,6 +6,25 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+## [v1.8.54] — 2026-12-02
+Concluída a Etapa B do plano de ativação: backup automático ativado e validado no home server.
+
+**Alterado**
+- `app/tasks/executor.py` (commit 4c840fb, Etapa A): exceção de categoria `sistema` no bloqueio de `PIPE_TASKS_ARMADO=0`.
+- Imagem Docker `pipe:latest` reconstruída e contentor `pipe-worker` recriado com a nova imagem. O contentor `pipe` (aplicação web) não foi reiniciado.
+- Primeiro backup real executado através do `Executor.executar("backup_bd")`: `pipe-20261202T205333Z-f3d9541d.db` (987 136 bytes) em `/opt/pipe/backups/`. `integrity_check: ok`, SHA-256 validado, restauro testado com sucesso, registado em `backup_registo` com `estado_criacao=sucesso`, `valido=1`.
+
+**Validação**
+- Ficheiro de backup com nomenclatura estrita `pipe-YYYYmmddTHHMMSSZ-<hex8>.db`.
+- `PRAGMA integrity_check` devolve `ok`. SHA-256: `6ed83dd34bceae546ca9d124f96d58f4f546e0aef5b45c505ba6ed23e9e489b4`.
+- Registo em `backup_registo`: `estado_criacao=sucesso`, `integridade=ok`, `restauro=ok`, `valido=1`, `retencao=executada`.
+- Backups antigos preservados (3 ignorados, 0 eliminados). Nenhuma migração executada.
+
+**Notas de deploy**
+- `PIPE_TASKS_ARMADO` mantido a `"0"`. Apenas a categoria `sistema` executa; `negocio` e `notificacoes` continuam bloqueadas.
+- Sem alteração a `docker-compose.yml`, `.env`, `Dockerfile` nem configurações do Ubuntu.
+- No home server, aplicar `docker build -t pipe:latest .` e `docker compose up -d --no-deps --force-recreate pipe-worker` para atualizar o worker.
+
 ## [v1.8.53] — 2026-12-02
 Execução independente de tarefas de sistema com PIPE_TASKS_ARMADO=0.
 

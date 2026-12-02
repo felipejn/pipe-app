@@ -23,6 +23,14 @@
 - Acrescentados 7 testes de barreira de segurança em `tests/test_tasks_executor.py` (sistema executa desarmado; negocio e notificacoes ignoradas desarmado; todas executam armado; tarefa desconhecida continua erro; lock funciona desarmado) e atualizado `tests/test_tasks_backup.py` (backup executado desarmado por categoria sistema).
 - Validação: 148 testes de `tests/test_tasks_*.py` passaram, sem regressões. Nenhuma base de dados de produção, contentor ou serviço foi alterado. `PIPE_TASKS_ARMADO` mantido a `"0"` em `docker-compose.yml` e `config.py`. Nenhum commit nem push ainda.
 
+## Versão v1.8.54 — 2026-12-02
+
+- Concluída a Etapa B do plano de ativação: reconstrução da imagem Docker e recriação exclusiva do contentor `pipe-worker` com o código alterado (exceção de categoria `sistema` no executor). A aplicação web `pipe` não foi reiniciada (mesmo ID do contentor).
+- Primeiro backup real executado com sucesso através do mecanismo oficial do PIPE (`Executor.executar("backup_bd")`), preservando executor, locks, idempotência, timeout, registo de execução, registo em `backup_registo`, verificações de integridade e SHA-256, e retenção GFS.
+- Ficheiro de backup criado: `pipe-20261202T205333Z-f3d9541d.db` (987 136 bytes) em `/opt/pipe/backups/`. `PRAGMA integrity_check: ok`. SHA-256: `6ed83dd34bceae546ca9d124f96d58f4f546e0aef5b45c505ba6ed23e9e489b4`. Teste de restauro: `ok`. Registo em `backup_registo`: `estado_criacao=sucesso`, `integridade=ok`, `restauro=ok`, `valido=1`.
+- `PIPE_TASKS_ARMADO` mantido a `"0"`. Apenas a categoria `sistema` executa; `negocio` e `notificacoes` continuam bloqueadas. Nenhuma tarefa de negócio foi executada.
+- Nenhuma alteração a `docker-compose.yml`, `.env`, `Dockerfile` nem configurações do Ubuntu. Nenhum backup antigo apagado. Nenhuma migração executada.
+
 ## Versão v1.8.51 — 2026-12-02
 
 - Otimização da tarefa Euromilhões (`app/tasks/jobs/euromilhoes.py`): acrescida validação prévia local (`_existe_trabalho_pendente` e `_datas_sorteio_pendentes`) que cruza `Jogo.data_sorteio <= hoje` (BD funcional) com `EuromilhoesSorteio` (tasks.db) antes de qualquer chamada à API externa. A tarefa deixa de consultar a API quando não existem chaves submetidas, quando só existem sorteios futuros ou quando todos os sorteios relevantes já estão verificados e entregues.
