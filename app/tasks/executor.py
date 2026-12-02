@@ -97,11 +97,11 @@ class Executor:
         `chave` é a chave de idempotência; reservada (commit) ANTES do corpo.
         `pedido_id` liga a execução ao pedido manual que a originou.
         """
-        if not self._armado():
+        spec = registry.obter_task(task_id)   # levanta ErroRegisto se desconhecida
+        if not self._armado() and spec.categoria != 'sistema':
             return ResultadoExecucao(
                 estado='ignorada',
                 erro='execução bloqueada: PIPE_TASKS_ARMADO não está activo.')
-        spec = registry.obter_task(task_id)   # levanta ErroRegisto se desconhecida
         timeout = float(timeout_s or spec.timeout_s)
         max_tentativas = int(tentativas_max or spec.tentativas_max)
 

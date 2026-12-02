@@ -138,15 +138,19 @@ def test_falha_da_retencao_nao_invalida_o_backup(ambiente, monkeypatch):
         assert 'disco indisponível' in registo.retencao_detalhe
 
 
-def test_executor_bloqueia_backup_desarmado(ambiente):
+def test_executor_executa_backup_desarmado_categoria_sistema(ambiente):
+    """Com PIPE_TASKS_ARMADO=0, a tarefa categoria sistema (backup) executa."""
     app, uri = ambiente
     with app.app_context():
         resultado = Executor(uri).executar('backup_bd')
 
-    assert resultado.estado == 'ignorada'
-    assert not os.path.exists(app.config['PIPE_BACKUP_DIR'])
+    assert resultado.estado == 'sucesso'
+    assert resultado.execucao_id is not None
+    assert os.path.exists(app.config['PIPE_BACKUP_DIR'])
     with models.obter_sessao(uri) as sessao:
-        assert sessao.query(models.TaskRun).count() == 0
+        run = sessao.get(models.TaskRun, resultado.execucao_id)
+        assert run.estado == 'sucesso'
+        assert sessao.query(models.BackupRegisto).count() == 1
 
 
 def test_executor_executa_backup_armado(ambiente):

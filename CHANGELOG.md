@@ -6,6 +6,20 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+## [v1.8.53] — 2026-12-02
+Execução independente de tarefas de sistema com PIPE_TASKS_ARMADO=0.
+
+**Alterado**
+- `app/tasks/executor.py`: `Executor.executar()` obtém o `spec` da tarefa antes da verificação de armamento e exime a categoria `sistema` do bloqueio; `negocio` e `notificacoes` continuam bloqueadas quando `PIPE_TASKS_ARMADO=0`. Com `PIPE_TASKS_ARMADO=1`, todas as categorias executam (comportamento inalterado).
+
+**Validação**
+- 7 testes novos em `tests/test_tasks_executor.py` (barreira de segurança por categoria) e 1 teste atualizado em `tests/test_tasks_backup.py`.
+- Suite completa de `tests/test_tasks_*.py`: 148 passaram, sem regressões. `git diff --check` limpo.
+- Executado sem tocar em bases de dados de produção, contentores, serviços nem variáveis de ambiente.
+
+**Notas de deploy**
+- Sem alteração de BD nem de dependências. `PIPE_TASKS_ARMADO` mantém-se a `"0"`; não é necessário alterar `docker-compose.yml` nem `.env`. No PythonAnywhere, após push, `git pull` basta.
+
 ## [v1.8.52] — 2026-12-02
 Otimização da tarefa Euromilhões: validação prévia local para evitar chamadas desnecessárias à API externa, recuperação de sorteios anteriores pendentes e reutilização de resultados guardados.
 

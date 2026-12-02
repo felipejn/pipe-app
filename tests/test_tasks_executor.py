@@ -333,3 +333,127 @@ def test_task_desconhecida_levanta_erro_registo(uri):
     executor = Executor(uri)
     with pytest.raises(registry.ErroRegisto):
         executor.executar('t_nao_existe')
+
+
+# ── Barreira de segurança: PIPE_TASKS_ARMADO=0 ─────────────────────────────
+
+
+def test_categoria_sistema_executa_desarmado(uri, monkeypatch):
+    """Com PIPE_TASKS_ARMADO=0, uma tarefa categoria sistema e executada."""
+    monkeypatch.setenv('PIPE_TASKS_ARMADO', '0')
+    chamadas = []
+
+    @task(id='t_sistema', nome='Sistema', categoria='sistema')
+    def t_sistema():
+        chamadas.append(1)
+        return 'feito'
+
+    executor = Executor(uri)
+    r = executor.executar('t_sistema')
+
+    assert r.estado == 'sucesso'
+    assert r.mensagem == 'feito'
+    assert chamadas == [1]
+
+
+def test_categoria_negocio_ignorada_desarmado(uri, monkeypatch):
+    """Com PIPE_TASKS_ARMADO=0, uma tarefa categoria negocio e ignorada."""
+    monkeypatch.setenv('PIPE_TASKS_ARMADO', '0')
+    chamadas = []
+
+    @task(id='t_negocio', nome='Negocio', categoria='negocio')
+    def t_negocio():
+        chamadas.append(1)
+        return 'feito'
+
+    executor = Executor(uri)
+    r = executor.executar('t_negocio')
+
+    assert r.estado == 'ignorada'
+    assert chamadas == []
+    assert 'bloqueada' in r.erro
+
+
+def test_categoria_notificacoes_ignorada_desarmado(uri, monkeypatch):
+    """Com PIPE_TASKS_ARMADO=0, uma tarefa categoria notificacoes e ignorada."""
+    monkeypatch.setenv('PIPE_TASKS_ARMADO', '0')
+    chamadas = []
+
+    @task(id='t_notif', nome='Notificacoes', categoria='notificacoes')
+    def t_notif():
+        chamadas.append(1)
+        return 'feito'
+
+    executor = Executor(uri)
+    r = executor.executar('t_notif')
+
+    assert r.estado == 'ignorada'
+    assert chamadas == []
+    assert 'bloqueada' in r.erro
+
+
+def test_todas_categorias_executam_armado(uri, monkeypatch):
+    """Com PIPE_TASKS_ARMADO=1, sistema, negocio e notificacoes executam."""
+    monkeypatch.setenv('PIPE_TASKS_ARMADO', '1')
+    chamadas = []
+
+    @task(id='t_sistema_a', nome='Sistema', categoria='sistema')
+    def t_sistema_a():
+        chamadas.append(('sistema',))
+        return 'ok'
+
+    @task(id='t_negocio_a', nome='Negocio', categoria='negocio')
+    def t_negocio_a():
+        chamadas.append(('negocio',))
+        return 'ok'
+
+    @task(id='t_notif_a', nome='Notificacoes', categoria='notificacoes')
+    def t_notif_a():
+        chamadas.append(('notificacoes',))
+        return 'ok'
+
+    executor = Executor(uri)
+    assert executor.executar('t_sistema_a').estado == 'sucesso'
+    assert executor.executar('t_negocio_a').estado == 'sucesso'
+    assert executor.executar('t_notif_a').estado == 'sucesso'
+    assert len(chamadas) == 3
+
+
+def test_tarefa_desconhecida_continua_erro_desarmado(uri, monkeypatch):
+    """Tarefa desconhecida levanta ErroRegisto mesmo com PIPE_TASKS_ARMADO=0."""
+    monkeypatch.setenv('PIPE_TASKS_ARMADO', '0')
+    executor = Executor(uri)
+    with pytest.raises(registry.ErroRegisto):
+        executor.executar('t_nao_existe')
+
+
+def test_lock_continua_funcionar_desarmado(uri, monkeypatch):
+    """Lock por tarefa continua a funcionar com PIPE_TASKS_ARMADO=0."""
+    monkeypatch.setenv('PIPE_TASKS_ARMADO', '0')
+    comecou = threading.Event()
+    libertar = threading.Event()
+
+    @task(id='t_lock', nome='Lock', categoria='sistema', timeout_s=10)
+    def t_lock():
+        comecou.set()
+        libertar.wait(5)
+        return 'ok'
+
+    executor = Executor(uri, janela_espera=0.05)
+    resultados = {}
+
+    def correr():
+        resultados['principal'] = executor.executar('t_lock')
+
+    thread = threading.Thread(target=correr)
+    thread.start()
+    assert comecou.wait(3)
+
+    # Mesma tarefa activa: bloqueada
+    r2 = executor.executar('t_lock')
+    assert r2.estado == 'bloqueada'
+    assert 'activa' in r2.erro
+
+    libertar.set()
+    thread.join(5)
+    assert resultados['principal'].estado == 'sucesso'
