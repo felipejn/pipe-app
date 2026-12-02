@@ -1,13 +1,16 @@
 """Testes isolados da persistência e recuperação do Euromilhões."""
+import json
 from datetime import date, datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from app import create_app
 from app.tasks import models
-from app.tasks.jobs.euromilhoes import processar_sorteio, reclamar_sorteio
+from app.tasks.jobs.euromilhoes import (
+    LISBOA, processar_sorteio, reclamar_sorteio, executar_euromilhoes)
 
 
 @pytest.fixture
@@ -303,3 +306,361 @@ def test_aceitacao_externa_sem_confirmacao_local_fica_incerta(runtime, monkeypat
         assert entrega.estado == 'incerta'
         assert entrega.tentativas == 1
         assert entrega.proxima_tentativa is not None
+
+
+# ── Novos testes: validação prévia antes da chamada à API ────────────────────
+
+import datetime as _dt_mod
+
+
+def _definir_agora(monkeypatch, momento):
+    """Fixa datetime.now no módulo euromilhoes e task_models.agora para
+    `momento`, mantendo os restantes métodos (combine, etc.) da classe real."""
+    import datetime as _dt
+
+    class _FakeDateTime(_dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return momento
+
+    monkeypatch.setattr('app.tasks.jobs.euromilhoes.datetime', _FakeDateTime)
+    # task_models.agora() devolve UTC sem fuso; convertido a partir de momento.
+    momento_utc = momento.astimezone(_dt.timezone.utc).replace(tzinfo=None)
+    monkeypatch.setattr('app.tasks.models.agora', lambda: momento_utc)
+
+
+def _espionar_api(monkeypatch):
+    """Substitui obter_todos_sorteios por um falso que regista chamadas."""
+    chamadas = []
+    from app.euromilhoes import api as euro_api
+
+    def falso():
+        chamadas.append(1)
+        return []
+
+    monkeypatch.setattr(euro_api, 'obter_todos_sorteios', falso)
+    return chamadas
+
+
+def _criar_jogo_funcional(app, user_id, data_sorteio, *, numeros='1,2,3,4,5',
+                          estrelas='1,2'):
+    """Cria um Jogo na BD funcional dentro de contexto da app."""
+    from app import db
+    from app.euromilhoes.models import Jogo
+    with app.app_context():
+        db.create_all()
+        jogo = Jogo(user_id=user_id, data_sorteio=data_sorteio,
+                    numeros=numeros, estrelas=estrelas)
+        db.session.add(jogo)
+        db.session.commit()
+        return jogo.id
+
+
+def test_sem_chaves_nao_consulta_api(runtime, monkeypatch):
+    """Cenário 1: ausência total de chaves → não consultar a API."""
+    app, uri = runtime
+    _definir_agora(monkeypatch, datetime(2026, 12, 1, 8, 0, tzinfo=LISBOA))
+    chamadas = _espionar_api(monkeypatch)
+    with app.app_context():
+        resultado = executar_euromilhoes()
+    assert chamadas == []
+    assert 'Não há sorteios pendentes' in resultado
+
+
+def test_apenas_chaves_verificadas_nao_consulta_api(runtime, monkeypatch):
+    """Cenário 2: apenas chaves antigas de sorteios já concluídos → não consultar."""
+    app, uri = runtime
+    _definir_agora(monkeypatch, datetime(2026, 12, 1, 8, 0, tzinfo=LISBOA))
+    chamadas = _espionar_api(monkeypatch)
+    data_passada = date(2026, 11, 26)  # terça-feira
+    hoje = date(2026, 12, 1)  # terça-feira
+    _criar_jogo_funcional(app, 1, data_passada)
+    with models.obter_sessao(uri) as sessao:
+        sessao.add(models.EuromilhoesSorteio(
+            data_sorteio=data_passada, estado='sucesso',
+            resultados_json='{"date":"2026-11-26","numbers":[1,2,3,4,5],'
+                            '"stars":[1,2],"prizes":[]}',
+            atualizado_em=datetime.utcnow()))
+        sessao.commit()
+    with app.app_context():
+        resultado = executar_euromilhoes()
+    assert chamadas == []
+    assert 'Não há sorteios pendentes' in resultado
+
+
+def test_chaves_sorteios_futuros_nao_consulta_api(runtime, monkeypatch):
+    """Cenário 3: chaves para sorteios futuros → não consultar a API hoje."""
+    app, uri = runtime
+    _definir_agora(monkeypatch, datetime(2026, 12, 1, 8, 0, tzinfo=LISBOA))
+    chamadas = _espionar_api(monkeypatch)
+    data_futura = date(2026, 12, 4)  # sexta-feira futura
+    hoje = date(2026, 12, 1)
+    _criar_jogo_funcional(app, 1, data_futura)
+    with app.app_context():
+        resultado = executar_euromilhoes()
+    assert chamadas == []
+    assert 'Não há sorteios pendentes' in resultado
+
+
+def test_sorteio_passado_nao_verificado_consulta_api(runtime, monkeypatch):
+    """Cenário 4: sorteio passado ainda não verificado → consultar a API."""
+    app, uri = runtime
+    _definir_agora(monkeypatch, datetime(2026, 12, 1, 8, 0, tzinfo=LISBOA))
+    chamadas = _espionar_api(monkeypatch)
+    data_passada = date(2026, 11, 26)
+    hoje = date(2026, 12, 1)
+    _criar_jogo_funcional(app, 1, data_passada)
+    with app.app_context():
+        resultado = executar_euromilhoes()
+    assert chamadas == [1]
+
+
+def test_interrompida_sem_resultados_consulta_api(runtime, monkeypatch):
+    """Cenário 5: verificação interrompida sem resultados → consultar a API."""
+    app, uri = runtime
+    _definir_agora(monkeypatch, datetime(2026, 12, 1, 8, 0, tzinfo=LISBOA))
+    chamadas = _espionar_api(monkeypatch)
+    hoje = date(2026, 12, 1)
+    _criar_jogo_funcional(app, 1, hoje)
+    with models.obter_sessao(uri) as sessao:
+        sessao.add(models.EuromilhoesSorteio(
+            data_sorteio=hoje, estado='processando', resultados_json=None,
+            atualizado_em=datetime.utcnow()))
+        sessao.commit()
+    with app.app_context():
+        resultado = executar_euromilhoes()
+    assert chamadas == [1]
+
+
+def test_interrompida_com_resultados_nao_consulta_api(runtime, monkeypatch):
+    """Cenário 6: verificação interrompida com resultados guardados → não consultar."""
+    app, uri = runtime
+    _definir_agora(monkeypatch, datetime(2026, 12, 1, 8, 0, tzinfo=LISBOA))
+    chamadas = _espionar_api(monkeypatch)
+    hoje = date(2026, 12, 1)
+    _criar_jogo_funcional(app, 1, hoje)
+    sorteio_guardado = {'date': '2026-12-01', 'numbers': [1, 2, 3, 4, 5],
+                        'stars': [1, 2], 'prizes': []}
+    with models.obter_sessao(uri) as sessao:
+        sessao.add(models.EuromilhoesSorteio(
+            data_sorteio=hoje, estado='pendente_entregas',
+            resultados_json=json.dumps(sorteio_guardado),
+            atualizado_em=datetime.utcnow()))
+        sessao.commit()
+    with app.app_context():
+        resultado = executar_euromilhoes()
+    assert chamadas == []
+
+
+def test_resultados_guardados_com_entregas_pendentes_nao_consulta_api(
+        runtime, monkeypatch):
+    """Cenário 7: resultados guardados com entregas pendentes → retoma só entregas."""
+    app, uri = runtime
+    _definir_agora(monkeypatch, datetime(2026, 12, 1, 8, 0, tzinfo=LISBOA))
+    chamadas = _espionar_api(monkeypatch)
+    hoje = date(2026, 12, 1)
+    _criar_jogo_funcional(app, 1, hoje)
+    sorteio_guardado = {'date': '2026-12-01', 'numbers': [1, 2, 3, 4, 5],
+                        'stars': [1, 2], 'prizes': []}
+    with models.obter_sessao(uri) as sessao:
+        sessao.add(models.EuromilhoesSorteio(
+            data_sorteio=hoje, estado='pendente_entregas',
+            resultados_json=json.dumps(sorteio_guardado),
+            atualizado_em=datetime.utcnow()))
+        sessao.add(models.EuromilhoesEntrega(
+            data_sorteio=hoje, user_id=1, canal='telegram',
+            estado='pendente', tentativas=0,
+            atualizado_em=datetime.utcnow()))
+        sessao.commit()
+    with app.app_context():
+        resultado = executar_euromilhoes()
+    assert chamadas == []
+
+
+def test_tudo_verificado_e_entregue_nao_consulta_api(runtime, monkeypatch):
+    """Cenário 8: todas as chaves verificadas e entregas concluídas → não consultar."""
+    app, uri = runtime
+    _definir_agora(monkeypatch, datetime(2026, 12, 1, 8, 0, tzinfo=LISBOA))
+    chamadas = _espionar_api(monkeypatch)
+    hoje = date(2026, 12, 1)
+    _criar_jogo_funcional(app, 1, hoje)
+    sorteio_guardado = {'date': '2026-12-01', 'numbers': [1, 2, 3, 4, 5],
+                        'stars': [1, 2], 'prizes': []}
+    with models.obter_sessao(uri) as sessao:
+        sessao.add(models.EuromilhoesSorteio(
+            data_sorteio=hoje, estado='sucesso',
+            resultados_json=json.dumps(sorteio_guardado),
+            atualizado_em=datetime.utcnow()))
+        sessao.commit()
+    with app.app_context():
+        resultado = executar_euromilhoes()
+    assert chamadas == []
+    assert 'Não há sorteios pendentes' in resultado
+
+
+def test_varios_utilizadores_mesmo_sorteio_uma_chamada_api(runtime, monkeypatch):
+    """Cenário 9: vários utilizadores com chaves para o mesmo sorteio → uma chamada."""
+    app, uri = runtime
+    _definir_agora(monkeypatch, datetime(2026, 12, 1, 8, 0, tzinfo=LISBOA))
+    chamadas = _espionar_api(monkeypatch)
+    hoje = date(2026, 12, 1)
+    _criar_jogo_funcional(app, 1, hoje)
+    _criar_jogo_funcional(app, 2, hoje)
+    with app.app_context():
+        executar_euromilhoes()
+    assert chamadas == [1]
+
+
+def test_varios_sorteios_pendentes_uma_chamada_api(runtime, monkeypatch):
+    """Cenário 10: hoje + sorteio passado pendente → uma única chamada à API."""
+    app, uri = runtime
+    _definir_agora(monkeypatch, datetime(2026, 12, 1, 8, 0, tzinfo=LISBOA))
+    chamadas = _espionar_api(monkeypatch)
+    data_passada = date(2026, 11, 26)
+    hoje = date(2026, 12, 1)
+    _criar_jogo_funcional(app, 1, data_passada)
+    _criar_jogo_funcional(app, 1, hoje)
+    with app.app_context():
+        executar_euromilhoes()
+    assert chamadas == [1]
+
+
+def test_data_sorteio_respeita_fuso_lisboa(runtime, monkeypatch):
+    """Cenário 11: data de sorteio considerada em Europe/Lisbon."""
+    app, uri = runtime
+    _definir_agora(monkeypatch, datetime(2026, 12, 1, 8, 0, tzinfo=LISBOA))
+    chamadas = _espionar_api(monkeypatch)
+    hoje = date(2026, 12, 1)
+    _criar_jogo_funcional(app, 1, hoje)
+    with app.app_context():
+        resultado = executar_euromilhoes()
+    # Deve haver trabalho (jogo sem resultados) → consulta a API
+    assert chamadas == [1]
+
+
+# ── Novos testes: independência entre datas de sorteio ──────────────────────
+
+
+def _api_com_resultados():
+    """Devolve lista de sorteios com resultados para teste."""
+    return [
+        {'date': '2026-11-26', 'numbers': [1, 2, 3, 4, 5],
+         'stars': [1, 2], 'prizes': []},
+        {'date': '2026-12-01', 'numbers': [6, 7, 8, 9, 10],
+         'stars': [3, 4], 'prizes': []},
+    ]
+
+
+def test_hoje_concluido_nao_bloqueia_sorteio_anterior(runtime, monkeypatch):
+    """Cenário A: hoje concluído + sorteio anterior pendente.
+    O sorteio de hoje não impede a recuperação do anterior."""
+    app, uri = runtime
+    _definir_agora(monkeypatch, datetime(2026, 12, 1, 8, 0, tzinfo=LISBOA))
+    chamadas = _espionar_api(monkeypatch)
+    resultados_api = [
+        {'date': '2026-11-26', 'numbers': [1, 2, 3, 4, 5],
+         'stars': [1, 2], 'prizes': []},
+    ]
+    monkeypatch.setattr('app.euromilhoes.api.obter_todos_sorteios',
+                        lambda: (chamadas.append(1) or resultados_api))
+    data_passada = date(2026, 11, 26)  # terça-feira anterior
+    hoje = date(2026, 12, 1)  # terça-feira de hoje
+    _criar_jogo_funcional(app, 1, data_passada)
+    _criar_jogo_funcional(app, 1, hoje)
+    with models.obter_sessao(uri) as sessao:
+        sessao.add(models.EuromilhoesSorteio(
+            data_sorteio=hoje, estado='sucesso',
+            resultados_json=json.dumps({'date': '2026-12-01',
+                                        'numbers': [6, 7, 8, 9, 10],
+                                        'stars': [3, 4], 'prizes': []}),
+            atualizado_em=datetime.utcnow()))
+        sessao.commit()
+    with app.app_context():
+        executar_euromilhoes()
+    # Uma única chamada à API para o sorteio anterior; hoje não é consultado.
+    assert chamadas == [1]
+
+
+def test_lease_ativa_hoje_nao_bloqueia_sorteio_anterior(runtime, monkeypatch):
+    """Cenário B: lease ativa no sorteio de hoje + sorteio anterior pendente.
+    Hoje é pulado (lease), anterior processado."""
+    app, uri = runtime
+    _definir_agora(monkeypatch, datetime(2026, 12, 1, 8, 0, tzinfo=LISBOA))
+    chamadas = _espionar_api(monkeypatch)
+    resultados_api = [
+        {'date': '2026-11-26', 'numbers': [1, 2, 3, 4, 5],
+         'stars': [1, 2], 'prizes': []},
+    ]
+    monkeypatch.setattr('app.euromilhoes.api.obter_todos_sorteios',
+                        lambda: (chamadas.append(1) or resultados_api))
+    data_passada = date(2026, 11, 26)
+    hoje = date(2026, 12, 1)
+    _criar_jogo_funcional(app, 1, data_passada)
+    _criar_jogo_funcional(app, 1, hoje)
+    futuro = datetime(2026, 12, 1, 8, 30, tzinfo=LISBOA)
+    with models.obter_sessao(uri) as sessao:
+        sessao.add(models.EuromilhoesSorteio(
+            data_sorteio=hoje, estado='processando',
+            lease_owner='worker-antigo', lease_expira_em=futuro,
+            resultados_json=None, atualizado_em=datetime.utcnow()))
+        sessao.commit()
+    with app.app_context():
+        executar_euromilhoes()
+    # Uma única chamada à API para o sorteio anterior; hoje é pulado por lease.
+    assert chamadas == [1]
+
+
+def test_hoje_com_resultados_reutilizados_anterior_consulta_api(
+        runtime, monkeypatch):
+    """Cenário C: hoje com resultados guardados + anterior sem resultados.
+    Hoje reutiliza resultados guardados (sem API); anterior consulta API."""
+    app, uri = runtime
+    _definir_agora(monkeypatch, datetime(2026, 12, 1, 8, 0, tzinfo=LISBOA))
+    chamadas = _espionar_api(monkeypatch)
+    resultados_api = [
+        {'date': '2026-11-26', 'numbers': [1, 2, 3, 4, 5],
+         'stars': [1, 2], 'prizes': []},
+    ]
+    monkeypatch.setattr('app.euromilhoes.api.obter_todos_sorteios',
+                        lambda: (chamadas.append(1) or resultados_api))
+    data_passada = date(2026, 11, 26)
+    hoje = date(2026, 12, 1)
+    _criar_jogo_funcional(app, 1, data_passada)
+    _criar_jogo_funcional(app, 1, hoje)
+    sorteio_hoje = {'date': '2026-12-01', 'numbers': [6, 7, 8, 9, 10],
+                    'stars': [3, 4], 'prizes': []}
+    with models.obter_sessao(uri) as sessao:
+        sessao.add(models.EuromilhoesSorteio(
+            data_sorteio=hoje, estado='pendente_entregas',
+            resultados_json=json.dumps(sorteio_hoje),
+            atualizado_em=datetime.utcnow()))
+        sessao.commit()
+    with app.app_context():
+        executar_euromilhoes()
+    # Uma única chamada à API para o sorteio anterior; hoje reutiliza
+    # resultados guardados.
+    assert chamadas == [1]
+
+
+def test_sorteio_antigo_proxima_consulta_futuro_nao_processado(
+        runtime, monkeypatch):
+    """Cenário D: sorteio antigo com proxima_consulta no futuro não processado.
+    Não chama a API para esse sorteio."""
+    app, uri = runtime
+    _definir_agora(monkeypatch, datetime(2026, 12, 1, 8, 0, tzinfo=LISBOA))
+    chamadas = _espionar_api(monkeypatch)
+    data_passada = date(2026, 11, 26)
+    hoje = date(2026, 12, 1)
+    _criar_jogo_funcional(app, 1, data_passada)
+    futuro = datetime(2026, 12, 1, 8, 15, tzinfo=LISBOA)
+    with models.obter_sessao(uri) as sessao:
+        sessao.add(models.EuromilhoesSorteio(
+            data_sorteio=data_passada, estado='aguarda_resultados',
+            resultados_json=None, proxima_consulta=futuro,
+            atualizado_em=datetime.utcnow()))
+        sessao.commit()
+    with app.app_context():
+        resultado = executar_euromilhoes()
+    # proxima_consulta no futuro → não processa agora, sem chamada à API.
+    assert chamadas == []
+    assert 'Não há sorteios pendentes' in resultado

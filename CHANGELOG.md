@@ -6,20 +6,21 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
-## [v1.8.51] — 2026-12-02
-Corrigido o controlo de ativação do worker (Etapa 1): o worker agora respeita `PIPE_TASKS_ARMADO` recebido do ambiente em vez de impor `'0'`.
+## [v1.8.52] — 2026-12-02
+Otimização da tarefa Euromilhões: validação prévia local para evitar chamadas desnecessárias à API externa, recuperação de sorteios anteriores pendentes e reutilização de resultados guardados.
 
 **Alterado**
-- `app/tasks/worker.py`: removida a imposição `os.environ['PIPE_TASKS_ARMADO'] = '0'` antes de `create_app()` e removida a imposição `self.app.config['PIPE_TASKS_ARMADO'] = '0'` após a criação/injeção da aplicação. O worker deixa de anular a configuração recebida do ambiente.
-- `tests/test_tasks_runtime.py`: acrescidos testes para validar o comportamento (variável ausente → desarmado, `'0'` → desarmado, `'1'` → armado, valores inválidos → bloqueados, app injetada → config preservada, executor recusa execução desarmado).
+- `app/tasks/jobs/euromilhoes.py`: acrescidas funções `_existe_trabalho_pendente()` e `_datas_sorteio_pendentes()` que cruzam `Jogo.data_sorteio <= hoje` (BD funcional) com `EuromilhoesSorteio` (tasks.db) antes de qualquer chamada à API. `executar_euromilhoes()` passa a avaliar cada sorteio independentemente, de modo que um sorteio de hoje concluído, com lease ativa ou com `proxima_consulta` no futuro não bloqueie o processamento de sorteios anteriores pendentes. Resultados guardados são reutilizados sem nova consulta à API. Quando pelo menos um sorteio necessita de resultados, `obter_todos_sorteios()` é chamado uma única vez.
+- `tests/test_tasks_euromilhoes.py`: 15 testes novos cobrindo os 11 cenários de validação prévia mais 4 cenários de independência entre datas de sorteio.
 
 **Validação**
-- Testes de `tests/test_tasks_runtime.py`: 24 passaram (incluindo 6 casos parametrizados de valores inválidos).
-- Suite completa: 652 passaram, 26 falharam e 3 ignorados — as 26 falhas são preexistentes (25 em `test_assistente_combustiveis.py` e 1 em `test_convites_email.py`), sem regressões novas.
-- Executado em contentor `python:3.12-slim` sobre cópia temporária sem `.env`, `instance` ou BD de produção. Não foram executadas tarefas reais. `git diff --check` limpo.
+- Testes de `tests/test_tasks_euromilhoes.py`: 31 passaram (16 existentes + 15 novos).
+- Testes de infraestrutura de tasks (`test_tasks_models.py`, `test_tasks_executor.py`, `test_tasks_pedidos.py`, `test_tasks_registry.py`, `test_tasks_runtime.py`, `test_tasks_schedules.py`): 101 passaram.
+- Suite completa: 670 passaram, 26 falharam e 3 ignorados — as 26 falhas são preexistentes (25 em `test_assistente_combustiveis.py` e 1 em `test_convites_email.py`), sem regressões novas. `git diff --check` limpo.
+- Executado em contentor sobre cópia temporária sem `.env`, `instance` ou BD de produção. Chamadas externas e notificações mockadas. Não foram executadas tarefas reais nem enviadas notificações.
 
 **Notas de deploy**
-- Sem alteração à BD funcional. O worker mantém-se desarmado por padrão (`PIPE_TASKS_ARMADO=0`). Não foi criado nem iniciado o contentor `pipe-worker`.
+- Sem alteração à BD funcional `pipe.db`; não há novas tabelas nem migrações. No PythonAnywhere, após push, `git pull` basta. O worker mantém-se desarmado por padrão (`PIPE_TASKS_ARMADO=0`).
 
 ---
 

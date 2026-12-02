@@ -33,34 +33,92 @@ def executar_euromilhoes():
     if hoje.weekday() not in (1, 4):
         return 'Não é dia de sorteio.'
     uri = task_models.uri_padrao()
+    # Validação prévia: evitar chamada à API quando não há trabalho útil.
+    if not _existe_trabalho_pendente(uri, hoje):
+        return 'Não há sorteios pendentes para verificar.'
+    # Identificar todos os sorteios pendentes (data_sorteio <= hoje).
+    datas_pendentes = _datas_sorteio_pendentes(uri, hoje)
+    # Estado por sorteio (avaliação individual — nenhuma data bloqueia outra).
+    estados_por_data: dict = {}
+    precisa_api = False
     with task_models.obter_sessao(uri) as sessao:
-        registo = sessao.get(task_models.EuromilhoesSorteio, hoje)
-        if registo and registo.estado == 'indisponivel_expirado':
-            return registo.estado
-        if registo and registo.estado == 'sucesso':
-            return 'sorteio já processado'
-        if (registo and registo.estado == 'falha_parcial'
-                and not _existem_entregas_retomaveis(uri, hoje)):
-            return 'falha parcial finalizada'
-        if registo and registo.lease_expira_em and registo.lease_expira_em > task_models.agora():
-            return 'sorteio reclamado por outro worker'
-        if registo and registo.resultados_json and registo.estado in (
-                'pendente_entregas', 'falha_parcial', 'falha', 'interrompida', 'processando'):
-            sorteio_guardado = json.loads(registo.resultados_json)
-            return processar_sorteio(hoje, sorteio_guardado, agora_local=agora_local)
-        if registo and registo.proxima_consulta and registo.proxima_consulta > task_models.agora():
-            # A agenda corre de 5 em 5 minutos para servir os retries dos
-            # canais; a API de resultados é consultada apenas de 15 em 15.
-            if registo.estado not in ('pendente_entregas', 'falha_parcial', 'falha', 'interrompida'):
-                return 'consulta adiada até ' + registo.proxima_consulta.isoformat()
-    from app.euromilhoes.api import obter_todos_sorteios
-    try:
-        todos = obter_todos_sorteios()
-    except Exception as erro:
-        _agendar_consulta(hoje, erro, agora_local=agora_local)
-        raise
-    sorteio = next((item for item in todos if item.get('date') == hoje.isoformat()), None)
-    return processar_sorteio(hoje, sorteio, agora_local=agora_local)
+        for data_sorteio in datas_pendentes:
+            registo = sessao.get(task_models.EuromilhoesSorteio, data_sorteio)
+            if registo is None:
+                estados_por_data[data_sorteio] = {'precisa_api': True}
+                precisa_api = True
+                continue
+            if registo.estado == 'indisponivel_expirado':
+                estados_por_data[data_sorteio] = {'pular': True}
+                continue
+            if registo.estado == 'sucesso':
+                tem_retomaveis = sessao.query(
+                    task_models.EuromilhoesEntrega.id).filter(
+                        task_models.EuromilhoesEntrega.data_sorteio == data_sorteio,
+                        task_models.EuromilhoesEntrega.estado.in_(
+                            ('pendente', 'falhada', 'incerta', 'em_envio'))).first() is not None
+                if not tem_retomaveis:
+                    estados_por_data[data_sorteio] = {'pular': True}
+                    continue
+                estados_por_data[data_sorteio] = {
+                    'sorteio_usar': json.loads(registo.resultados_json)
+                    if registo.resultados_json else None,
+                    'precisa_api': registo.resultados_json is None,
+                }
+                if registo.resultados_json is None:
+                    precisa_api = True
+                continue
+            if registo.lease_expira_em and registo.lease_expira_em > task_models.agora():
+                estados_por_data[data_sorteio] = {'pular': True}
+                continue
+            if registo.resultados_json and registo.estado in (
+                    'pendente_entregas', 'falha_parcial', 'falha', 'interrompida', 'processando'):
+                estados_por_data[data_sorteio] = {
+                    'sorteio_usar': json.loads(registo.resultados_json),
+                    'precisa_api': False,
+                }
+                continue
+            if registo.proxima_consulta and registo.proxima_consulta > task_models.agora():
+                if registo.estado not in (
+                        'pendente_entregas', 'falha_parcial', 'falha', 'interrompida'):
+                    estados_por_data[data_sorteio] = {'pular': True}
+                    continue
+            # Sorteio sem resultados guardados: precisa de consulta à API.
+            estados_por_data[data_sorteio] = {'precisa_api': True}
+            precisa_api = True
+    # Chamar a API uma única vez, se pelo menos um sorteio precisar de
+    # resultados.
+    sorteios_por_data: dict = {}
+    if precisa_api:
+        from app.euromilhoes.api import obter_todos_sorteios
+        try:
+            todos = obter_todos_sorteios()
+        except Exception as erro:
+            _agendar_consulta(hoje, erro, agora_local=agora_local)
+            raise
+        if todos:
+            for item in todos:
+                sorteios_por_data[item.get('date')] = item
+    # Processar cada sorteio pendente individualmente; uma falha não impede
+    # os restantes.
+    resultados = []
+    for data_sorteio in datas_pendentes:
+        estado = estados_por_data.get(data_sorteio, {})
+        if estado.get('pular'):
+            continue
+        sorteio_usar = estado.get('sorteio_usar')
+        if sorteio_usar is None:
+            sorteio_usar = sorteios_por_data.get(data_sorteio.isoformat())
+        try:
+            resultado = processar_sorteio(
+                data_sorteio, sorteio_usar, agora_local=agora_local)
+            resultados.append((data_sorteio, resultado))
+        except Exception:
+            logger.exception('Falha ao processar o sorteio %s', data_sorteio)
+            resultados.append((data_sorteio, 'falha'))
+    if resultados:
+        return 'Processados {} sorteio(s).'.format(len(resultados))
+    return 'Não há sorteios pendentes para verificar.'
 
 
 def processar_sorteio(data_sorteio, sorteio, *, agora_local=None, worker_id='worker-euromilhoes'):
@@ -331,3 +389,48 @@ def _existem_entregas_retomaveis(uri, data_sorteio):
             task_models.EuromilhoesEntrega.data_sorteio == data_sorteio,
             task_models.EuromilhoesEntrega.estado.in_(
                 ('pendente', 'falhada', 'incerta', 'em_envio'))).first() is not None
+
+
+def _datas_sorteio_pendentes(uri, hoje) -> list:
+    """Devolve lista ordenada de datas de sorteio <= hoje que têm jogos submetidos.
+
+    Consulta a BD funcional (Jogo.data_sorteio), nunca a API externa.
+    """
+    from flask import current_app
+    from app import db
+    from app.euromilhoes.models import Jogo
+    with current_app.app_context():
+        datas = db.session.query(Jogo.data_sorteio).filter(
+            Jogo.data_sorteio <= hoje).distinct().all()
+    return sorted([d[0] for d in datas])
+
+
+def _existe_trabalho_pendente(uri, hoje) -> bool:
+    """Devolve True se existe trabalho (verificação ou retoma de entregas)
+    para sorteios com data_sorteio <= hoje. Não consulta a API externa."""
+    from flask import current_app
+    from app import db
+    from app.euromilhoes.models import Jogo
+    with current_app.app_context():
+        datas = [d[0] for d in db.session.query(Jogo.data_sorteio).filter(
+            Jogo.data_sorteio <= hoje).distinct().all()]
+    if not datas:
+        return False
+    with task_models.obter_sessao(uri) as sessao:
+        for data in datas:
+            registo = sessao.get(task_models.EuromilhoesSorteio, data)
+            if registo is None:
+                return True
+            if registo.resultados_json is None:
+                return True
+            if registo.estado not in ('sucesso', 'indisponivel_expirado'):
+                return True
+            if registo.estado == 'sucesso':
+                tem_retomaveis = sessao.query(
+                    task_models.EuromilhoesEntrega.id).filter(
+                        task_models.EuromilhoesEntrega.data_sorteio == data,
+                        task_models.EuromilhoesEntrega.estado.in_(
+                            ('pendente', 'falhada', 'incerta', 'em_envio'))).first() is not None
+                if tem_retomaveis:
+                    return True
+    return False
