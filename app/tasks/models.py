@@ -1,8 +1,9 @@
 """Persistência do sistema de tarefas — BD própria, separada da funcional.
 
 Guarda histórico de execuções (`task_execution`), configurações de agendamento
-(`task_config`), pedidos manuais (`task_pedido`) e heartbeat do worker
-(`task_heartbeat`) num SQLite próprio (`instance/tasks.db` por omissão).
+(`task_config`), pedidos manuais (`task_pedido`), heartbeat do worker
+(`task_heartbeat`) e histórico de backups (`backup_registo`) num SQLite próprio
+(`instance/tasks.db` por omissão).
 
 Decisões de desenho (Etapa 1 aprovada):
 - Engine SQLAlchemy própria, independente do Flask-SQLAlchemy — o scheduler
@@ -126,6 +127,47 @@ class Heartbeat(Base):
     worker_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     atualizado_em: Mapped[datetime] = mapped_column(DateTime,
                                                     nullable=False)
+
+
+class BackupRegisto(Base):
+    """Histórico de backups da BD funcional; vive exclusivamente em tasks.db.
+
+    Guarda o resultado completo (cópia, integridade, SHA-256, restauro e
+    retenção) porque `task_execution.mensagem` está limitada a 2000
+    caracteres e não serve para diagnóstico de backups.
+    """
+
+    __tablename__ = 'backup_registo'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False,
+                                                index=True)
+    origem: Mapped[str] = mapped_column(String(16), nullable=False,
+                                        default='agendada')
+    execucao_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    ficheiro: Mapped[str] = mapped_column(String(255), nullable=True,
+                                          index=True)
+    caminho: Mapped[str] = mapped_column(Text, nullable=True)
+    tamanho_bytes: Mapped[int] = mapped_column(Integer, nullable=True)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=True)
+    tabelas_json: Mapped[str] = mapped_column(Text, nullable=True)
+    estado_criacao: Mapped[str] = mapped_column(String(16), nullable=False,
+                                                default='falha')
+    integridade: Mapped[str] = mapped_column(String(16), nullable=False,
+                                             default='nao_verificada')
+    integridade_detalhe: Mapped[str] = mapped_column(Text, nullable=True)
+    restauro: Mapped[str] = mapped_column(String(16), nullable=False,
+                                          default='nao_testado')
+    restauro_detalhe: Mapped[str] = mapped_column(Text, nullable=True)
+    retencao: Mapped[str] = mapped_column(String(16), nullable=False,
+                                          default='ignorada')
+    retencao_detalhe: Mapped[str] = mapped_column(Text, nullable=True)
+    erro: Mapped[str] = mapped_column(Text, nullable=True)
+    duracao_ms: Mapped[int] = mapped_column(Integer, nullable=True)
+    valido: Mapped[bool] = mapped_column(Boolean, nullable=False,
+                                         default=False)
+    eliminado_em: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    retencao_motivo: Mapped[str] = mapped_column(Text, nullable=True)
 
 
 class EuromilhoesSorteio(Base):
@@ -343,6 +385,32 @@ def reconciliar_execucoes(sessao: Session, *,
             run.duracao_ms = max(
                 0, int((momento - run.inicio).total_seconds() * 1000))
     return len(orfas)
+
+
+def registar_backup(sessao: Session, *, criado_em: datetime = None,
+                    origem: str = 'agendada', execucao_id: int = None,
+                    ficheiro: str = None, caminho: str = None,
+                    tamanho_bytes: int = None, sha256: str = None,
+                    tabelas_json: str = None, estado_criacao: str = 'falha',
+                    integridade: str = 'nao_verificada',
+                    integridade_detalhe: str = None,
+                    restauro: str = 'nao_testado',
+                    restauro_detalhe: str = None,
+                    retencao: str = 'ignorada', retencao_detalhe: str = None,
+                    erro: str = None, duracao_ms: int = None,
+                    valido: bool = False) -> BackupRegisto:
+    registo = BackupRegisto(
+        criado_em=criado_em or _agora_actual(), origem=origem,
+        execucao_id=execucao_id, ficheiro=ficheiro, caminho=caminho,
+        tamanho_bytes=tamanho_bytes, sha256=sha256,
+        tabelas_json=tabelas_json, estado_criacao=estado_criacao,
+        integridade=integridade, integridade_detalhe=integridade_detalhe,
+        restauro=restauro, restauro_detalhe=restauro_detalhe,
+        retencao=retencao, retencao_detalhe=retencao_detalhe, erro=erro,
+        duracao_ms=duracao_ms, valido=valido)
+    sessao.add(registo)
+    sessao.flush()
+    return registo
 
 
 def obter_config(sessao: Session, task_id: str) -> TaskConfig:

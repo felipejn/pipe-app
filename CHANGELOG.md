@@ -6,6 +6,29 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+## [v1.8.50] — 2026-12-02
+Concluída a Etapa 4: backups consistentes, verificados e com retenção da BD funcional, mantendo o worker desarmado e o PythonAnywhere como único executor real.
+
+**Adicionado**
+- `app/services/backup_service.py`: cópia com `sqlite3.Connection.backup()` e origem aberta em `mode=ro`, sem `shutil.copy2` sobre a BD activa e sem mudar `journal_mode`. Lock exclusivo por diretório, temporário `0640` promovido atomicamente (`os.link`) apenas depois de `PRAGMA integrity_check` e SHA-256; qualquer falha remove o temporário e nunca deixa um backup parcial válido. Nomes estritos `pipe-YYYYmmddTHHMMSSZ-<hex8>.db`.
+- Teste de restauro em cada backup diário: o ficheiro é materializado como BD independente num diretório temporário, reaberto em leitura, validado por `integrity_check`/SHA e confrontado com as tabelas esperadas; a área temporária é sempre removida. Não corre migrações nem arranca a aplicação.
+- Retenção GFS de 14 diários, 8 semanas e 12 meses, independente da criação, com `dry_run`. Só considera registos válidos com ficheiro presente e SHA confirmado, preserva sempre o backup mais recente e nunca elimina ficheiros sem registo, fora do padrão, inválidos ou com SHA divergente.
+- Tarefa `backup_bd` (`app/tasks/jobs/backup_bd.py`): diária às 03:00 em `Europe/Lisbon`, categoria `sistema`, timeout de 600 s e uma tentativa. Regista o resultado completo na nova tabela `backup_registo` em `tasks.db` (o limite de 2000 caracteres de `task_execution.mensagem` não serve para diagnóstico) e só aplica a retenção depois de um backup válido; uma falha de retenção fica registada sem invalidar o backup.
+- `scripts/backup_bd.py` mantém o comando e o destino legado (`instance/backups`), passa a delegar no serviço, ganha `--verificar`/`--sem-restauro` e códigos de saída, e nunca elimina ficheiros nem escreve em `tasks.db`.
+- `config.py` e `.env.example`: `PIPE_BACKUP_DIR`, `PIPE_BACKUP_DB_PATH`, `PIPE_BACKUP_DIARIOS/SEMANAS/MESES`, `PIPE_BACKUP_ESPACO_MINIMO_MB` e `PIPE_BACKUP_TIMEOUT_S`; nos testes, o destino é um diretório temporário.
+- 47 testes novos: serviço, restauro, retenção, CLI de compatibilidade e integração com registry/executor/esquema.
+
+**Validação**
+- Testes focados: 47 passaram. Suite completa: 647 passaram, 25 falharam e 3 foram ignorados, contra o baseline de 600/25/3; as 25 falhas são as conhecidas de `tests/test_assistente_combustiveis.py`, sem regressões novas. `git diff --check` limpo.
+- Execução em contentor sobre cópia temporária sem `.env`, `instance` ou BD de produção, com chave fictícia para Meteorologia. `pipe.db` mantém 958 464 bytes, integridade `ok` e 28 tabelas; `tasks.db` não foi criado; os dois backups antigos de `/opt/pipe/backups` ficaram intactos. Não se executaram backups nem restauros reais e o worker não foi activado.
+
+**Notas de deploy**
+- No PythonAnywhere, após push, `git pull` basta: não há migração nem alteração à BD funcional, e as tabelas novas são criadas em `tasks.db` na primeira utilização. A scheduled task mantém-se como está.
+- No home server, a configuração Compose local (não rastreada) passou a montar `/opt/pipe/backups:/app/backups` e a definir `PIPE_BACKUP_DIR=/app/backups` no `pipe-worker`. Aplicar com `docker compose up -d --build pipe-worker` e confirmar com `docker compose ps` e `docker compose logs --tail=100 pipe-worker`. `PIPE_TASKS_ARMADO=0` mantém-se e não houve deploy nem corte operacional.
+- Fica por planear uma segunda cópia cifrada fora do home server (por exemplo `restic` para armazenamento S3-compatible, com retenção e prova de restauro periódica).
+
+---
+
 ## [v1.8.49] — 2026-12-01
 Concluída a Etapa 3 do sistema modular de tarefas, mantendo o worker desarmado e o PythonAnywhere como único executor real.
 

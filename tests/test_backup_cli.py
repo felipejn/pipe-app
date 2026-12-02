@@ -1,0 +1,58 @@
+"""Compatibilidade do script manual de backup (scripts/backup_bd.py)."""
+import os
+
+from app.services import backup_service
+from scripts import backup_bd as cli
+
+from tests.test_backup_service import _criar_bd
+
+
+def test_cli_cria_backup_consistente(tmp_path):
+    origem = _criar_bd(str(tmp_path / 'pipe.db'))
+    destino = str(tmp_path / 'backups')
+
+    codigo = cli.main(['--origem', origem, '--dir', destino])
+
+    assert codigo == 0
+    ficheiros = [n for n in os.listdir(destino)
+                 if backup_service.nome_valido(n)]
+    assert len(ficheiros) == 1
+    verificacao = backup_service.verificar_existente(
+        os.path.join(destino, ficheiros[0]), testar_restauro_=True)
+    assert verificacao.sucesso is True
+
+
+def test_cli_nao_apaga_ficheiros_existentes(tmp_path):
+    origem = _criar_bd(str(tmp_path / 'pipe.db'))
+    destino = tmp_path / 'backups'
+    destino.mkdir()
+    antigo = destino / 'pipe-before-migrations-20200101.db'
+    antigo.write_bytes(b'antigo')
+
+    assert cli.main(['--origem', origem, '--dir', str(destino)]) == 0
+
+    assert antigo.read_bytes() == b'antigo'
+
+
+def test_cli_origem_inexistente_devolve_erro(tmp_path):
+    codigo = cli.main([
+        '--origem', str(tmp_path / 'ausente.db'),
+        '--dir', str(tmp_path / 'backups')])
+    assert codigo == 1
+
+
+def test_cli_verificar_backup_valido(tmp_path):
+    origem = _criar_bd(str(tmp_path / 'pipe.db'))
+    destino = str(tmp_path / 'backups')
+    assert cli.main(['--origem', origem, '--dir', destino]) == 0
+    nome = next(n for n in os.listdir(destino)
+                if backup_service.nome_valido(n))
+
+    assert cli.main(['--verificar', os.path.join(destino, nome)]) == 0
+
+
+def test_cli_verificar_backup_invalido(tmp_path):
+    caminho = tmp_path / 'pipe-20200101T030000Z-aaaaaaaa.db'
+    caminho.write_bytes(b'nao e sqlite')
+
+    assert cli.main(['--verificar', str(caminho)]) == 1

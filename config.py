@@ -7,6 +7,14 @@ load_dotenv(os.path.join(os.path.abspath(os.path.dirname(__file__)), '.env'))
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
+
+def _env_int(nome, omissao):
+    try:
+        return int(os.environ.get(nome, omissao))
+    except (TypeError, ValueError):
+        return omissao
+
+
 class Config:
     # A nova infraestrutura fica desarmada por omissão. O worker desta etapa
     # também fixa explicitamente este valor a 0 no seu processo.
@@ -29,6 +37,21 @@ class Config:
     # variável de ambiente; nunca toca em pipe.db.
     TASKS_DATABASE_URI = os.environ.get('TASKS_DATABASE_URI') or \
         'sqlite:///' + os.path.join(BASE_DIR, 'instance', 'tasks.db')
+
+    # Backups da BD funcional (Etapa 4). No contentor, o diretório do host
+    # /opt/pipe/backups é montado em /app/backups e indicado por
+    # PIPE_BACKUP_DIR. A origem vazia significa «derivar de
+    # SQLALCHEMY_DATABASE_URI».
+    PIPE_BACKUP_DIR = os.environ.get('PIPE_BACKUP_DIR') or \
+        os.path.join(BASE_DIR, 'instance', 'backups')
+    PIPE_BACKUP_DB_PATH = os.environ.get('PIPE_BACKUP_DB_PATH') or ''
+    PIPE_BACKUP_DIARIOS = _env_int('PIPE_BACKUP_DIARIOS', 14)
+    PIPE_BACKUP_SEMANAS = _env_int('PIPE_BACKUP_SEMANAS', 8)
+    PIPE_BACKUP_MESES = _env_int('PIPE_BACKUP_MESES', 12)
+    PIPE_BACKUP_ESPACO_MINIMO_MB = _env_int(
+        'PIPE_BACKUP_ESPACO_MINIMO_MB', 50)
+    PIPE_BACKUP_TIMEOUT_S = _env_int('PIPE_BACKUP_TIMEOUT_S', 60)
+
     MAX_CONTENT_LENGTH = 55 * 1024 * 1024
     MAX_UPLOAD_TOTAL_BYTES = 50 * 1024 * 1024
     MAX_CSV_BYTES = 5 * 1024 * 1024
@@ -99,6 +122,10 @@ class TestingConfig(Config):
 
     # BD de tarefas dos testes: memória — nenhum teste cria instance/tasks.db
     TASKS_DATABASE_URI = 'sqlite:///:memory:'
+
+    # Backups dos testes: pasta temporária — nunca instance/backups real.
+    PIPE_BACKUP_DIR = tempfile.mkdtemp(prefix='pipe-test-backups-')
+    PIPE_BACKUP_DB_PATH = ''
 
     # Cofre — sem extensões Chrome autorizadas nos testes
     COFRE_CORS_ORIGINS = ''
