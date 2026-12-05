@@ -1,0 +1,65 @@
+services:
+  pipe:
+    image: pipe:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pipe
+    restart: unless-stopped
+    init: true
+
+    env_file:
+      - .env
+
+    environment:
+      PIPE_PUBLIC_URL: https://home-server.tail28173e.ts.net
+
+    ports:
+      - "127.0.0.1:8080:8080"
+
+    volumes:
+      - /opt/pipe/instance:/app/instance
+
+    mem_limit: 1g
+    cpus: 1.5
+
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  pipe-worker:
+    image: pipe:latest
+    container_name: pipe-worker
+    restart: unless-stopped
+    init: true
+
+    env_file:
+      - .env
+
+    environment:
+      PIPE_BACKUP_DIR: /app/backups
+      PIPE_TASKS_ARMADO: "0"
+      PIPE_TASKS_WORKER_PROCESS: "1"
+
+    command: ["python", "-m", "app.tasks.worker"]
+
+    volumes:
+      - /opt/pipe/backups:/app/backups
+      - /opt/pipe/instance:/app/instance
+
+    mem_limit: 512m
+    cpus: 0.5
+
+    security_opt:
+      - no-new-privileges:true
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
