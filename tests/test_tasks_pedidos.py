@@ -47,7 +47,7 @@ def _ler_pedido(uri, pedido_id):
 
 
 def test_pedido_manual_executa_e_liga_a_execucao(uri):
-    @task(id='t_manual', nome='Manual', timeout_s=5)
+    @task(id='t_manual', nome='Manual', categoria='sistema', timeout_s=5)
     def t_manual():
         return 'ok'
 
@@ -110,7 +110,7 @@ def test_pedido_inexistente_devolve_none(uri):
 
 
 def test_falha_do_corpo_marcada_no_pedido(uri):
-    @task(id='t_quebra', nome='Quebra')
+    @task(id='t_quebra', nome='Quebra', categoria='sistema')
     def t_quebra():
         raise OSError('disco cheio')
 
@@ -127,7 +127,7 @@ def test_falha_do_corpo_marcada_no_pedido(uri):
 
 def test_lease_expirada_e_reenfileirada_e_executada(uri):
     """Recuperação de pedidos abandonados: reenfileira e volta a correr."""
-    @task(id='t_manual', nome='Manual')
+    @task(id='t_manual', nome='Manual', categoria='sistema')
     def t_manual():
         return 'ok'
 
@@ -197,7 +197,8 @@ def test_lease_viva_nao_e_recuperada(uri):
 def test_lease_do_pedido_cobre_a_execucao_completa(uri):
     """A lease cobre todas as tentativas para a recuperação não disparar
     enquanto o worker ainda está a processar."""
-    @task(id='t_lenta', nome='Lenta', timeout_s=0.3, tentativas_max=2)
+    @task(id='t_lenta', nome='Lenta', categoria='sistema', timeout_s=0.3,
+          tentativas_max=2)
     def t_lenta():
         import time
         time.sleep(0.1)

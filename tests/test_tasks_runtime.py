@@ -160,7 +160,7 @@ def test_executor_preserva_contexto_flask_na_thread_da_tarefa(runtime):
     app.config['PIPE_TASKS_ARMADO'] = '1'
     vistos = []
 
-    @task(id='contexto_flask', nome='Contexto Flask')
+    @task(id='contexto_flask', nome='Contexto Flask', categoria='sistema')
     def executar():
         vistos.append(current_app.name)
 
@@ -191,7 +191,7 @@ def test_polling_reclama_e_encaminha_pedido_quando_armado(runtime):
     app.config['PIPE_TASKS_ARMADO'] = '1'
     chamadas = []
 
-    @task(id='teste', nome='Teste')
+    @task(id='teste', nome='Teste', categoria='sistema')
     def executar():
         chamadas.append(True)
         return 'ok'
@@ -256,7 +256,7 @@ def test_poller_recupera_lease_expirada_apos_reinicio(runtime):
         sessao.commit()
     app.config['PIPE_TASKS_ARMADO'] = '1'
 
-    @task(id='teste', nome='Teste')
+    @task(id='teste', nome='Teste', categoria='sistema')
     def executar():
         return 'recuperado'
 

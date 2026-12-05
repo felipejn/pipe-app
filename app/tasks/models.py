@@ -19,14 +19,23 @@ Decisões de desenho (Etapa 1 aprovada):
 import os
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import (Boolean, Date, DateTime, Float, Integer, String, Text,
+from sqlalchemy import (Boolean, CheckConstraint, Date, DateTime, Float,
+                        ForeignKeyConstraint, Integer, String, Text,
                         UniqueConstraint, create_engine, event, select,
-                        update)
+                        text, update)
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
+from typing import Optional
+
 from sqlalchemy.orm import (DeclarativeBase, Mapped, Session, mapped_column,
                             sessionmaker)
 from sqlalchemy.pool import StaticPool
+
+from app.tasks.process_identity import (
+    IdentidadeProcesso,
+    PROCESSO_TERMINADO,
+    classificar_identidade,
+)
 
 # ── Estados (espelham o briefing 4.4 + recuperação) ────────────────────────
 ESTADOS_EXECUCAO = ('pendente', 'em_execucao', 'sucesso', 'falha',
@@ -34,6 +43,33 @@ ESTADOS_EXECUCAO = ('pendente', 'em_execucao', 'sucesso', 'falha',
 ESTADOS_PEDIDO = ('pendente', 'reclamado', 'processado', 'falhou',
                   'abandonado', 'cancelado')
 ORIGENS = ('auto', 'manual')
+
+# Ação de auditoria para reconciliação segura de execuções e reservas.
+_ACAO_RECONCILIACAO = 'reconciliar'
+
+# ── Estados da fila de tarefas (Etapa 1) ─────────────────────────────────────
+ESTADOS_AUTORIZACAO = ('bloqueada', 'autorizada', 'suspensa')
+ESTADOS_OPERACIONAIS = ('ocioso', 'em_execucao', 'concluida', 'falhou',
+                        'interrompida', 'incerta')
+
+# Campos que compõem a identidade de uma reserva. Todos preenchidos ou todos
+# vazios, consoante o estado operacional (regras CHECK da tabela task_queue).
+_CAMPOS_RESERVA = (
+    'reservado_por', 'reservado_por_pid', 'reservado_por_boot_id',
+    'reservado_por_starttime_ticks', 'reservado_por_starttime_hz',
+    'reservado_por_pid_namespace', 'reservado_por_container_id',
+    'reserva_expira_em',
+)
+
+
+def _todos_preenchidos() -> str:
+    """Expressão SQL TRUE quando todos os campos de reserva estão preenchidos."""
+    return ' AND '.join(f'{campo} IS NOT NULL' for campo in _CAMPOS_RESERVA)
+
+
+def _todos_vazios() -> str:
+    """Expressão SQL TRUE quando todos os campos de reserva estão vazios."""
+    return ' AND '.join(f'{campo} IS NULL' for campo in _CAMPOS_RESERVA)
 
 
 def _agora_actual() -> datetime:
@@ -204,6 +240,114 @@ class EuromilhoesEntrega(Base):
     atualizado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
+class TaskQueue(Base):
+    """Fila de tarefas do PIPE: estado de autorização e operacional de cada
+    tarefa registada, com reserva protegida por fencing token e identidade do
+    worker proprietário.
+
+    Vive exclusivamente em `tasks.db`; sem ligação à BD funcional `pipe.db`.
+    """
+
+    __tablename__ = 'task_queue'
+
+    task_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    autorizacao: Mapped[str] = mapped_column(
+        String(16), nullable=False, default='bloqueada')
+    ordem_ativacao: Mapped[int] = mapped_column(Integer, nullable=True)
+    estado_operacional: Mapped[str] = mapped_column(
+        String(16), nullable=False, default='ocioso')
+    reserva_versao: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0)
+    reservado_por: Mapped[str] = mapped_column(String(64), nullable=True)
+    reservado_por_pid: Mapped[int] = mapped_column(Integer, nullable=True)
+    reservado_por_boot_id: Mapped[str] = mapped_column(String(64),
+                                                       nullable=True)
+    reservado_por_starttime_ticks: Mapped[int] = mapped_column(
+        Integer, nullable=True)
+    reservado_por_starttime_hz: Mapped[int] = mapped_column(
+        Integer, nullable=True)
+    reservado_por_pid_namespace: Mapped[str] = mapped_column(
+        String(64), nullable=True)
+    reservado_por_container_id: Mapped[str] = mapped_column(
+        String(64), nullable=True)
+    reserva_expira_em: Mapped[datetime] = mapped_column(
+        DateTime, nullable=True)
+    criado_em: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=_agora_actual)
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=_agora_actual,
+        onupdate=_agora_actual)
+
+    __table_args__ = (
+        # Autorização: só os valores definidos.
+        # SQLite não permite CHECK com lista de valores em algumas versões
+        # antigas, mas a expressão IN é suportada em todas as versões modernas.
+        # Todas as CHECKs são aplicadas pelo SQLite, não apenas pelo Python.
+        # fmt: off
+        CheckConstraint(
+            f'autorizacao IN ({", ".join(repr(e) for e in ESTADOS_AUTORIZACAO)})',
+            name='ck_task_queue_autorizacao'),
+        CheckConstraint(
+            f'estado_operacional IN ({", ".join(repr(e) for e in ESTADOS_OPERACIONAIS)})',
+            name='ck_task_queue_estado_operacional'),
+        # em_execucao exige todos os campos de reserva preenchidos.
+        CheckConstraint(
+            f'(estado_operacional != \'em_execucao\') OR ({_todos_preenchidos()})',
+            name='ck_task_queue_em_execucao_reserva_completa'),
+        # ocioso, concluida, falhou, interrompida exigem todos os campos vazios.
+        CheckConstraint(
+            f"(estado_operacional NOT IN ('ocioso', 'concluida', 'falhou', "
+            f"'interrompida')) OR ({_todos_vazios()})",
+            name='ck_task_queue_sem_reserva_quando_inativa'),
+        # incerta permite todos preenchidos ou todos vazios, nunca misto.
+        CheckConstraint(
+            f"(estado_operacional != 'incerta') OR "
+            f"(({_todos_preenchidos()}) OR ({_todos_vazios()}))",
+            name='ck_task_queue_incerta_reserva_uniforme'),
+        # fmt: on
+    )
+
+
+class TaskQueueAudit(Base):
+    """Auditoria imutável de alterações da fila de tarefas.
+
+    Registada por operação futura (aquisição, renovação, finalização,
+    reconciliação, mudança de autorização). Nunca é editada nem eliminada
+    através da aplicação; a proteção é reforçada por triggers SQLite.
+    """
+
+    __tablename__ = 'task_queue_audit'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True,
+                                    autoincrement=True)
+    task_id: Mapped[str] = mapped_column(
+        String(80), nullable=False, index=True)
+    acao: Mapped[str] = mapped_column(String(32), nullable=False)
+    estado_anterior: Mapped[str] = mapped_column(String(32), nullable=True)
+    estado_novo: Mapped[str] = mapped_column(String(32), nullable=True)
+    ocorrido_em: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=_agora_actual)
+    responsavel: Mapped[str] = mapped_column(String(64), nullable=True)
+    origem: Mapped[str] = mapped_column(String(16), nullable=False,
+                                        default='auto')
+    motivo: Mapped[str] = mapped_column(Text, nullable=True)
+    resultado: Mapped[str] = mapped_column(String(16), nullable=False,
+                                           default='sucesso')
+    erro: Mapped[str] = mapped_column(Text, nullable=True)
+    execucao_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    reserva_versao: Mapped[int] = mapped_column(Integer, nullable=True)
+    identidade_processo_json: Mapped[str] = mapped_column(Text, nullable=True)
+    detalhes: Mapped[str] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (
+        # fmt: off
+        ForeignKeyConstraint(
+            ['task_id'], ['task_queue.task_id'],
+            name='fk_task_queue_audit_task_id'),
+        # fmt: on
+    )
+
+
 # ── Engines e sessões (cache por URI) ──────────────────────────────────────
 
 _ENGINES: dict = {}
@@ -226,23 +370,28 @@ def uri_padrao() -> str:
 
 
 def _aplicar_pragmas(ligacao, _registo):
-    """busy_timeout em todas as ligações das engines do scheduler."""
+    """busy_timeout e foreign_keys em todas as ligações das engines do
+    scheduler. foreign_keys=ON é obrigatório para as CHECKs e FKs da
+    task_queue_audit serem aplicadas pelo SQLite."""
     cursor = ligacao.cursor()
     try:
         cursor.execute('PRAGMA busy_timeout=5000')
+        cursor.execute('PRAGMA foreign_keys=ON')
         # journal_mode=WAL é aplicado em criar_esquema() para ficheiros —
         # decisão persistente do ficheiro, nunca forçada por ligação.
     finally:
         cursor.close()
 
 
-def obter_engine(uri: str = None) -> Engine:
+def obter_engine(uri: str = None, isolation_level: str = None) -> Engine:
     uri = uri or uri_padrao()
     if uri in _ENGINES:
         return _ENGINES[uri]
     kwargs = {'connect_args': {'check_same_thread': False, 'timeout': 5}}
     if ':memory:' in uri:
         kwargs['poolclass'] = StaticPool
+    if isolation_level:
+        kwargs['isolation_level'] = isolation_level
     engine = create_engine(uri, **kwargs)
     event.listen(engine, 'connect', _aplicar_pragmas)
     _ENGINES[uri] = engine
@@ -257,14 +406,41 @@ def obter_sessao(uri: str = None) -> Session:
     return _FABRICAS[uri]()
 
 
+_TRIGGERS_AUDITORIA = (
+    """
+    CREATE TRIGGER IF NOT EXISTS task_queue_audit_protege_update
+    BEFORE UPDATE ON task_queue_audit
+    BEGIN
+        SELECT RAISE(ABORT, 'audit trail is immutable: UPDATE not allowed');
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS task_queue_audit_protege_delete
+    BEFORE DELETE ON task_queue_audit
+    BEGIN
+        SELECT RAISE(ABORT, 'audit trail is immutable: DELETE not allowed');
+    END
+    """,
+)
+
+
 def criar_esquema(uri: str = None) -> None:
-    """Cria as tabelas (e activa WAL em ficheiros — BD nova, sem risco)."""
+    """Cria as tabelas (e activa WAL em ficheiros — BD nova, sem risco).
+
+    A criação é aditiva: não altera tabelas existentes, não apaga dados e não
+    recria a base de dados. Os triggers de proteção da auditoria são criados
+    de forma idempotente (`IF NOT EXISTS`), pelo que chamar esta função
+    repetidamente é seguro.
+    """
     uri = uri or uri_padrao()
     engine = obter_engine(uri)
     if ':memory:' not in uri:
         with engine.begin() as ligacao:
             ligacao.exec_driver_sql('PRAGMA journal_mode=WAL')
     Base.metadata.create_all(engine)
+    with engine.begin() as ligacao:
+        for trigger_sql in _TRIGGERS_AUDITORIA:
+            ligacao.exec_driver_sql(trigger_sql)
 
 
 def limpar_cache() -> None:
@@ -366,25 +542,348 @@ def recuperar_pedidos(sessao: Session, *, agora: datetime = None,
     return {'reenfileirados': reenfileirados, 'abandonados': abandonados}
 
 
+def _tem_reserva_preenchida(linha: Optional[TaskQueue]) -> bool:
+    """Devolve True se a linha da TaskQueue tem uma reserva preenchida.
+
+    Uma reserva está preenchida quando todos os campos de identidade estão
+    não-NULL (regras CHECK da tabela task_queue).
+    """
+    if linha is None:
+        return False
+    return all(
+        getattr(linha, campo) is not None for campo in _CAMPOS_RESERVA)
+
+
+def _construir_identidade_da_reserva(linha: TaskQueue) -> IdentidadeProcesso:
+    """Constrói um IdentidadeProcesso a partir dos campos de reserva de
+    uma linha TaskQueue."""
+    return IdentidadeProcesso(
+        pid=linha.reservado_por_pid,
+        boot_id=linha.reservado_por_boot_id,
+        starttime_ticks=linha.reservado_por_starttime_ticks,
+        starttime_hz=linha.reservado_por_starttime_hz,
+        pid_namespace=linha.reservado_por_pid_namespace,
+        container_id=linha.reservado_por_container_id,
+    )
+
+
+def _libertar_reserva_na_sessao(
+    sessao: Session,
+    linha: TaskQueue,
+    *,
+    responsavel: str,
+    motivo: str,
+) -> bool:
+    """Liberta uma reserva dentro da sessão e transação do chamador.
+
+    Faz UPDATE condicional na TaskQueue validando reserva_versão e
+    estado_operacional='em_execucao' (fencing contra concorrência). Limpa
+    todos os campos de reserva e repor estado_operacional='ocioso'.
+    Não faz commit: pertence à transação do chamador.
+
+    Devolve True se a libertação foi efectuada (rowcount == 1), False se
+    a reserva já tinha sido alterada por outra transação.
+    """
+    versao = linha.reserva_versao
+    stmt = (
+        update(TaskQueue)
+        .where(
+            TaskQueue.task_id == linha.task_id,
+            TaskQueue.reserva_versao == versao,
+            TaskQueue.estado_operacional == 'em_execucao',
+            TaskQueue.reservado_por == responsavel,
+        )
+        .values(
+            reservado_por=None,
+            reservado_por_pid=None,
+            reservado_por_boot_id=None,
+            reservado_por_starttime_ticks=None,
+            reservado_por_starttime_hz=None,
+            reservado_por_pid_namespace=None,
+            reservado_por_container_id=None,
+            reserva_expira_em=None,
+            estado_operacional='ocioso',
+            atualizado_em=agora(),
+        )
+    )
+    resultado = sessao.execute(stmt)
+    return resultado.rowcount == 1
+
+
+def _registar_auditoria_reconciliacao(
+    sessao: Session,
+    *,
+    task_id: str,
+    estado_anterior: Optional[str],
+    estado_novo: Optional[str],
+    responsavel: str,
+    origem: str,
+    motivo: str,
+    resultado: str,
+    reserva_versao: Optional[int],
+    execucao_id: Optional[int],
+    identidade: Optional[IdentidadeProcesso],
+    detalhes: str,
+) -> None:
+    """Regista entrada de auditoria para reconciliação na mesma sessão.
+
+    Inserida antes do commit do chamador; protegida pelos triggers
+    append-only de task_queue_audit.
+    """
+    import json
+
+    identidade_json = None
+    if identidade is not None:
+        identidade_json = json.dumps(
+            {
+                'pid': identidade.pid,
+                'boot_id': identidade.boot_id,
+                'starttime_ticks': identidade.starttime_ticks,
+                'starttime_hz': identidade.starttime_hz,
+                'pid_namespace': identidade.pid_namespace,
+                'container_id': identidade.container_id,
+            }
+        )
+    sessao.add(
+        TaskQueueAudit(
+            task_id=task_id,
+            acao=_ACAO_RECONCILIACAO,
+            estado_anterior=estado_anterior,
+            estado_novo=estado_novo,
+            ocorrido_em=agora(),
+            responsavel=responsavel,
+            origem=origem,
+            motivo=motivo,
+            resultado=resultado,
+            erro=None,
+            execucao_id=execucao_id,
+            reserva_versao=reserva_versao,
+            identidade_processo_json=identidade_json,
+            detalhes=detalhes,
+        )
+    )
+
+
 def reconciliar_execucoes(sessao: Session, *,
                           agora: datetime = None) -> int:
-    """Marca execuções órfãs `em_execucao` como `interrompida`.
+    """Reconciliação segura de execuções e reservas órfãs.
 
-    Chamar no arranque do worker: um processo morto no meio de uma execução
-    não pode deixar a tarefa «ocupada» para sempre.
+    Baseada na identidade do processo e na reserva persistente. Só recupera
+    situações em que exista prova suficiente (classificação
+    PROCESSO_TERMINADO com identidade completa) de que o processo
+    proprietário terminou. Nunca repete automaticamente uma tarefa.
+
+    Deve ser chamada dentro de uma transação com `BEGIN IMMEDIATE` já
+    iniciada (o chamador `reconciliar_orfaos()` inicia-a). Faz commit no
+    chamador.
+
+    Regras:
+    - TaskRun em_execucao com reserva, exatamente uma, processo terminado:
+      marcar TaskRun como interrompida e libertar a reserva.
+    - TaskRun em_execucao com reserva, mais de uma: não alterar TaskRuns;
+      libertar apenas a reserva se a identidade permitir.
+    - TaskRun em_execucao sem reserva: manter inalterada (investigação).
+    - Reserva em_execucao sem TaskRun em_execucao, processo terminado:
+      libertar apenas a reserva; preservar TaskRun terminal se existir.
+    - Identidade MESMO_PROCESSO, INDETERMINADO ou incompleta: não alterar.
+
+    Devolve o número de reservas libertadas ou TaskRuns marcadas.
     """
     momento = agora or _agora_actual()
-    orfas = sessao.execute(
-        select(TaskRun).where(
-            TaskRun.estado == 'em_execucao')).scalars().all()
-    for run in orfas:
-        run.estado = 'interrompida'
-        run.fim = momento
-        run.erro = 'interrompida por reinício do worker'
-        if run.inicio:
-            run.duracao_ms = max(
-                0, int((momento - run.inicio).total_seconds() * 1000))
-    return len(orfas)
+    tratadas = 0
+
+    # Iniciar transação com BEGIN IMMEDIATE se ainda não houver uma ativa.
+    if not sessao.in_transaction():
+        sessao.execute(text('BEGIN IMMEDIATE'))
+
+    # ── 1. TaskRuns em_execucao ────────────────────────────────────────
+    runs = sessao.execute(
+        select(TaskRun).where(TaskRun.estado == 'em_execucao')
+    ).scalars().all()
+
+    # Agrupar por task_id para detetar ambiguidade (várias runs same task).
+    runs_por_task: dict[str, list[TaskRun]] = {}
+    for run in runs:
+        runs_por_task.setdefault(run.task_id, []).append(run)
+
+    for task_id, runs_task in runs_por_task.items():
+        linha = sessao.get(TaskQueue, task_id)
+
+        # 2.2: TaskRun sem reserva — manter inalterada para investigação.
+        if not _tem_reserva_preenchida(linha):
+            continue
+
+        identidade = _construir_identidade_da_reserva(linha)
+        classificacao = classificar_identidade(identidade)
+
+        # MESMO_PROCESSO, INDETERMINADO ou identidade incompleta: não alterar.
+        if classificacao != PROCESSO_TERMINADO:
+            continue
+
+        # Identidade completa e processo terminado.
+        n_runs = len(runs_task)
+
+        if n_runs == 1:
+            # Caso 2.1 com exatamente uma candidata: UPDATE condicional.
+            savepoint = sessao.begin_nested()
+            try:
+                stmt = (
+                    update(TaskRun)
+                    .where(
+                        TaskRun.id == runs_task[0].id,
+                        TaskRun.estado == 'em_execucao',
+                    )
+                    .values(
+                        estado='interrompida',
+                        fim=momento,
+                        erro='interrompida por reconciliação segura '
+                             '(processo proprietário terminado)',
+                    )
+                )
+                if runs_task[0].inicio:
+                    stmt = stmt.values(
+                        duracao_ms=max(
+                            0, int((momento - runs_task[0].inicio)
+                                   .total_seconds() * 1000))
+                    )
+                resultado_run = sessao.execute(stmt)
+                if resultado_run.rowcount != 1:
+                    # Outra transação já finalizou: não libertar a reserva.
+                    savepoint.rollback()
+                    continue
+
+                liberada = _libertar_reserva_na_sessao(
+                    sessao, linha, responsavel=linha.reservado_por,
+                    motivo='reconciliacao: processo terminado')
+                if not liberada:
+                    # Libertação rejeitada: desfazer o UPDATE da TaskRun para
+                    # manter atomicidade por reserva reconciliada.
+                    savepoint.rollback()
+                    continue
+
+                _registar_auditoria_reconciliacao(
+                    sessao,
+                    task_id=task_id,
+                    estado_anterior='em_execucao',
+                    estado_novo='interrompida',
+                    responsavel=linha.reservado_por,
+                    origem='auto',
+                    motivo='reconciliacao: processo terminado',
+                    resultado='sucesso',
+                    reserva_versao=linha.reserva_versao,
+                    execucao_id=runs_task[0].id,
+                    identidade=identidade,
+                    detalhes=(
+                        f'task_run_id={runs_task[0].id}; '
+                        f'tarefa com exatamente uma execução em_execucao; '
+                        f'processo proprietário classificado como terminado; '
+                        f'tarefa marcada como interrompida e reserva libertada'
+                    ),
+                )
+                savepoint.commit()
+            except Exception:
+                savepoint.rollback()
+                raise
+            tratadas += 1
+
+        elif n_runs > 1:
+            # Caso 2.1 com mais de uma: não escolher arbitrariamente.
+            # Não alterar TaskRuns. Libertar apenas a reserva se identidade
+            # permitir (já confirmada como PROCESSO_TERMINADO acima).
+            savepoint = sessao.begin_nested()
+            try:
+                liberada = _libertar_reserva_na_sessao(
+                    sessao, linha, responsavel=linha.reservado_por,
+                    motivo='reconciliacao: processo terminado')
+                if not liberada:
+                    savepoint.rollback()
+                    continue
+
+                _registar_auditoria_reconciliacao(
+                    sessao,
+                    task_id=task_id,
+                    estado_anterior='em_execucao',
+                    estado_novo='em_execucao',
+                    responsavel=linha.reservado_por,
+                    origem='auto',
+                    motivo='reconciliacao: processo terminado',
+                    resultado='sucesso',
+                    reserva_versao=linha.reserva_versao,
+                    execucao_id=None,
+                    identidade=identidade,
+                    detalhes=(
+                        f'n_task_runs_em_execucao={n_runs}; '
+                        f'ambiguidade: mais de uma execução em_execucao para '
+                        f'o mesmo task_id; TaskRuns deixadas para investigação '
+                        f'manual; reserva libertada'
+                    ),
+                )
+                savepoint.commit()
+            except Exception:
+                savepoint.rollback()
+                raise
+            tratadas += 1
+
+    # ── 2. Reservas em_execucao sem TaskRun em_execucao correspondente ──
+    # (casos 2.3: TaskRun terminal + reserva ocupada; 2.4: reserva sem TaskRun)
+    reservas = sessao.execute(
+        select(TaskQueue).where(
+            TaskQueue.estado_operacional == 'em_execucao')
+    ).scalars().all()
+
+    for linha in reservas:
+        # Se já foi libertada no passo 1, os campos estão NULL: pular.
+        if not _tem_reserva_preenchida(linha):
+            continue
+
+        identidade = _construir_identidade_da_reserva(linha)
+        classificacao = classificar_identidade(identidade)
+
+        if classificacao != PROCESSO_TERMINADO:
+            continue
+
+        savepoint = sessao.begin_nested()
+        try:
+            liberada = _libertar_reserva_na_sessao(
+                sessao, linha, responsavel=linha.reservado_por,
+                motivo='reconciliacao: processo terminado')
+            if not liberada:
+                # Libertação rejeitada: desfazer o SAVEPOINT para manter
+                # a reserva intacta e não registar auditoria de sucesso.
+                savepoint.rollback()
+                continue
+
+            # execucao_id é sempre NULL no passo 2: a mera existência de uma
+            # TaskRun terminal para o mesmo task_id não prova que pertence à
+            # reserva atual (não há FK entre TaskRun e TaskQueue).
+            execucao_id = None
+
+            _registar_auditoria_reconciliacao(
+                sessao,
+                task_id=linha.task_id,
+                estado_anterior='em_execucao',
+                estado_novo='ocioso',
+                responsavel=linha.reservado_por,
+                origem='auto',
+                motivo='reconciliacao: processo terminado',
+                resultado='sucesso',
+                reserva_versao=linha.reserva_versao,
+                execucao_id=execucao_id,
+                identidade=identidade,
+                detalhes=(
+                    'reserva sem TaskRun em_execucao correspondente; '
+                    'processo proprietário classificado como terminado; '
+                    'reserva libertada; '
+                    'sem_execucao_inequivoca'
+                ),
+            )
+            savepoint.commit()
+        except Exception:
+            savepoint.rollback()
+            raise
+        tratadas += 1
+
+    return tratadas
 
 
 def registar_backup(sessao: Session, *, criado_em: datetime = None,

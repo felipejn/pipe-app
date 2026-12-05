@@ -6,10 +6,12 @@ busy_timeout; nos testes usa sempre um ficheiro temporário ou memória —
 nunca `instance/`.
 """
 import pytest
+from unittest.mock import patch
 from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 
 from app.tasks import models
+from app.tasks.process_identity import PROCESSO_TERMINADO
 
 
 @pytest.fixture(autouse=True)
@@ -198,24 +200,53 @@ def test_recuperar_pedidos_ignora_lease_viva(uri):
 
 
 def test_reconciliar_execucoes_orfas(sessao):
-    run = models.TaskRun(task_id='t_orfa', estado='em_execucao',
-                         origem='auto', inicio=models.agora(),
-                         tentativas=1)
-    sessao.add(run)
+    """Reconciliação segura: apenas execuções com processo terminado
+    são marcadas; sem reserva/identidade, nada se altera."""
+    # Cenário 1: TaskRun em_execucao SEM reserva → permanece inalterada.
+    run_sem_reserva = models.TaskRun(
+        task_id='t_sem_reserva', estado='em_execucao',
+        origem='auto', inicio=models.agora(), tentativas=1)
+    sessao.add(run_sem_reserva)
+
+    # Cenário 2: TaskRun em_execucao COM reserva + processo terminado →
+    # interrompida e reserva libertada.
+    run_com_reserva = models.TaskRun(
+        task_id='t_com_reserva', estado='em_execucao',
+        origem='auto', inicio=models.agora(), tentativas=1)
+    sessao.add(run_com_reserva)
+    sessao.add(models.TaskQueue(
+        task_id='t_com_reserva', autorizacao='autorizada',
+        estado_operacional='em_execucao', reserva_versao=1,
+        reservado_por='worker-antigo', reservado_por_pid=1234,
+        reservado_por_boot_id='boot-antigo',
+        reservado_por_starttime_ticks=1000,
+        reservado_por_starttime_hz=100,
+        reservado_por_pid_namespace='ns-antigo',
+        reservado_por_container_id='ctr-antigo',
+        reserva_expira_em=models.agora()))
     sessao.commit()
 
-    def actualizar():
-        return models.reconciliar_execucoes(sessao, agora=models.agora())
-
-    total = actualizar()
+    with patch('app.tasks.models.classificar_identidade',
+               return_value=PROCESSO_TERMINADO):
+        total = models.reconciliar_execucoes(sessao, agora=models.agora())
     sessao.commit()
-    assert total == 1
-    sessao.refresh(run)
-    assert run.estado == 'interrompida'
-    assert run.fim is not None
-    assert 'reinício' in (run.erro or '')
 
-    # Segunda chamada não repete o trabalho
+    assert total == 1  # apenas a com reserva + processo terminado
+
+    sessao.refresh(run_sem_reserva)
+    assert run_sem_reserva.estado == 'em_execucao'  # inalterada
+
+    sessao.refresh(run_com_reserva)
+    assert run_com_reserva.estado == 'interrompida'
+    assert run_com_reserva.fim is not None
+    assert 'reconciliação segura' in (run_com_reserva.erro or '')
+
+    # Reserva libertada.
+    fila = sessao.get(models.TaskQueue, 't_com_reserva')
+    assert fila.estado_operacional == 'ocioso'
+    assert all(getattr(fila, c) is None for c in models._CAMPOS_RESERVA)
+
+    # Segunda chamada não repete o trabalho.
     assert models.reconciliar_execucoes(sessao, agora=models.agora()) == 0
 
 

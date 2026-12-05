@@ -7,7 +7,14 @@ Regras centrais (Etapa 1 aprovada):
 - Falhas de uma tarefa nunca bloqueiam as restantes (lock por tarefa).
 - Recuperação de pedidos manuais abandonados (lease expirada) e de
   execuções órfãs no arranque.
+
+Etapa 3 (autorização individual):
+- Após a barreira global PIPE_TASKS_ARMADO e o lock por tarefa, as tarefas
+  cuja categoria não é 'sistema' consultam a autorização individual em
+  tasks.db (TaskQueue.autorizacao). Só 'autorizada' permite avançar.
+- Qualquer erro de consulta a tasks.db resulta em rejeição (fail-safe).
 """
+import logging
 import threading
 import time
 import traceback
@@ -18,6 +25,19 @@ from flask import current_app, has_app_context
 
 from app.tasks import models, registry
 from app.tasks.registry import TaskSpec
+from app.tasks.reservation import (
+    adquirir_reserva,
+    finalizar_execucao_e_libertar_reserva,
+    libertar_reserva,
+)
+from sqlalchemy import update
+
+logger = logging.getLogger(__name__)
+
+# Motivo explícito de rejeição por falta de autorização individual.
+# Usado no campo `erro` de ResultadoExecucao para que executar_pedido()
+# possa detetar esta rejeição específica sem recorrer a condições genéricas.
+_MOTIVO_NAO_AUTORIZADA = 'nao_autorizada'
 
 
 @dataclass
@@ -70,6 +90,28 @@ class Executor:
                 self._locks[task_id] = lock
             return lock
 
+    def _esta_autorizada(self, task_id: str) -> bool:
+        """Consulta a autorização individual em tasks.db.
+
+        Devolve True apenas se a tarefa estiver 'autorizada'. Registo
+        inexistente ou qualquer erro de ligação/leitura/sessão resulta em
+        False (fail-safe), com registo nos logs sem expor detalhes sensíveis.
+        Não faz commit (apenas leitura).
+        """
+        try:
+            with self._sessao() as sessao:
+                linha = sessao.get(models.TaskQueue, task_id)
+                return linha is not None and linha.autorizacao == 'autorizada'
+        except Exception as erro:  # noqa: BLE001 — falha de consulta é rejeição segura
+            logger.exception('Falha ao consultar autorização de %s', task_id)
+            return False
+
+    @staticmethod
+    def _motivo_nao_autorizada(erro: Optional[str]) -> bool:
+        """Deteta explicitamente uma rejeição por falta de autorização."""
+        return erro is not None and erro.startswith(
+            _MOTIVO_NAO_AUTORIZADA + ':')
+
     def reconciliar_orfaos(self) -> int:
         """No arranque: execuções `em_execucao` órfãs → `interrompida`."""
         with self._sessao() as sessao:
@@ -116,15 +158,49 @@ class Executor:
                      'nesta instância; retry adiado.')
 
         try:
+            # Verificação de autorização individual (categorias não-sistema).
+            # Consulta tasks.db com dados atuais (sem cache). Só 'autorizada'
+            # permite avançar; qualquer erro de consulta resulta em rejeição.
+            if spec.categoria != 'sistema' and not self._esta_autorizada(
+                    task_id):
+                return ResultadoExecucao(
+                    estado='ignorada',
+                    erro=f'{_MOTIVO_NAO_AUTORIZADA}: tarefa {task_id!r} '
+                         'não tem autorização individual para executar.')
+
+            # Aquisição atómica da reserva (depois da barreira global, do lock
+            # local e da autorização; antes da idempotência/TaskRun/corpo).
+            # A categoria é obtida internamente por adquirir_reserva() via
+            # registry; tarefas 'sistema' dispensam autorização individual.
+            reserva = adquirir_reserva(
+                self.uri, task_id=task_id, responsavel=self.worker_id,
+                origem=origem, motivo='execucao')
+            if not reserva.adquirido:
+                if reserva.motivo == 'tarefa não autorizada':
+                    return ResultadoExecucao(
+                        estado='ignorada',
+                        erro=f'{_MOTIVO_NAO_AUTORIZADA}: tarefa {task_id!r} '
+                             'sem autorização na fila para executar.')
+                # 'reserva já existente' / 'tarefa em <estado>' /
+                # 'bloqueado por concorrencia': não cria TaskRun, não corre
+                # o corpo e não consome idempotência.
+                return ResultadoExecucao(
+                    estado='bloqueada',
+                    erro=f'reserva indisponível para {task_id!r}: '
+                         f'{reserva.motivo}')
+
             return self._executar_com_lock(
                 spec, chave=chave, origem=origem, pedido_id=pedido_id,
-                timeout=timeout, max_tentativas=max_tentativas)
+                timeout=timeout, max_tentativas=max_tentativas,
+                reserva_versao=reserva.reserva_versao,
+                responsavel=self.worker_id)
         finally:
             lock.release()
 
     def _executar_com_lock(self, spec: TaskSpec, *, chave: str,
                            origem: str, pedido_id: int, timeout: float,
-                           max_tentativas: int) -> ResultadoExecucao:
+                           max_tentativas: int, reserva_versao: int,
+                           responsavel: str) -> ResultadoExecucao:
         # Reserva da chave de idempotência ANTES de qualquer execução.
         # (No caso do Euromilhões: a chave do sorteio é reservada antes de
         # qualquer notificação ser sequer possível.)
@@ -135,35 +211,45 @@ class Executor:
                     pedido_id=pedido_id, agora=models.agora())
                 sessao.commit()
             if run is None:
+                # Chave já reservada: o corpo nunca vai correr. Compensar a
+                # reserva de tarefa (comprovado que o corpo não começou).
+                self._compensar(spec.id, reserva_versao, responsavel)
                 return ResultadoExecucao(
                     estado='ignorada',
                     erro=f'chave {chave!r} já reservada para {spec.id!r}; '
                          'execução ignorada.')
             execucao_id = run.id
         else:
-            with self._sessao() as sessao:
-                run = models.criar_execucao(
-                    sessao, task_id=spec.id, origem=origem,
-                    estado='em_execucao', pedido_id=pedido_id,
-                    agora=models.agora())
-                sessao.commit()
-                execucao_id = run.id
+            try:
+                with self._sessao() as sessao:
+                    run = models.criar_execucao(
+                        sessao, task_id=spec.id, origem=origem,
+                        estado='em_execucao', pedido_id=pedido_id,
+                        agora=models.agora())
+                    sessao.commit()
+                    execucao_id = run.id
+            except Exception:
+                # Criação da TaskRun falhou: o corpo nunca começou.
+                # Compensar a reserva e propagar.
+                self._compensar(spec.id, reserva_versao, responsavel)
+                raise
 
         tentativas = 0
         ultimo_erro: Optional[str] = None
         ultima_mensagem: Optional[str] = None
+        thread = None
+        resultado = {}
 
         while tentativas < max_tentativas:
             tentativas += 1
-            estado_tentativa, mensagem, erro, thread = \
+            estado_tentativa, mensagem, erro, thread, resultado = \
                 self._correr_tentativa(spec, timeout)
 
             if estado_tentativa == 'sucesso':
-                self._finalizar(execucao_id, tentativas, estado='sucesso',
-                                mensagem=mensagem)
-                return ResultadoExecucao(
-                    estado='sucesso', execucao_id=execucao_id,
-                    tentativas=tentativas, mensagem=mensagem)
+                return self._finalizar_e_libertar(
+                    spec.id, execucao_id, tentativas, estado='sucesso',
+                    mensagem=mensagem, reserva_versao=reserva_versao,
+                    responsavel=responsavel)
 
             ultimo_erro = erro
             ultima_mensagem = mensagem
@@ -174,20 +260,17 @@ class Executor:
                     # Damos-lhe a janela de graça; se morrer, retry permitido.
                     thread.join(self.janela_espera)
                     if thread.is_alive():
-                        motivo = (f'tentativa {tentativas} excedeu o timeout '
-                                  f'({timeout}s) e a thread ainda está '
-                                  'activa; retry NÃO iniciado.')
-                        if tentativas >= max_tentativas:
-                            # Sem tentativas restantes: é uma falha simples
-                            # (nada haveria a bloquear).
-                            ultimo_erro = motivo
-                            break
-                        self._finalizar(execucao_id, tentativas,
-                                        estado='bloqueada', erro=motivo)
-                        return ResultadoExecucao(
-                            estado='bloqueada', execucao_id=execucao_id,
-                            tentativas=tentativas, erro=motivo)
-                # Thread terminou dentro da janela → retry permitido.
+                        # Thread ainda viva: NÃO finalizar a TaskRun (fica
+                        # em_execucao, sem fim/duracao_ms) e NÃO libertar a
+                        # reserva. A monitora (Bloco 2) tratará do desfecho.
+                        return self._criar_monitora_e_bloquear(
+                            spec.id, execucao_id, tentativas,
+                            reserva_versao, responsavel, thread, resultado,
+                            motivo=(
+                                f'tentativa {tentativas} excedeu o timeout '
+                                f'({timeout}s) e a thread ainda está '
+                                'activa; retry NÃO iniciado.'))
+                    # Thread terminou dentro da janela → retry permitido.
 
             # Última tentativa → falha
             if tentativas >= max_tentativas:
@@ -195,15 +278,144 @@ class Executor:
 
         estado_final = 'falha'
         erro_final = ultimo_erro or ultima_mensagem or 'falha desconhecida'
-        self._finalizar(execucao_id, tentativas, estado=estado_final,
-                        erro=erro_final)
-        return ResultadoExecucao(estado=estado_final,
-                                 execucao_id=execucao_id,
-                                 tentativas=tentativas, erro=erro_final)
+        # Se a thread continua viva (timeout na última tentativa), NÃO
+        # finalizar nem libertar: TaskRun fica em_execucao.
+        if thread is not None and thread.is_alive():
+            return self._criar_monitora_e_bloquear(
+                spec.id, execucao_id, tentativas,
+                reserva_versao, responsavel, thread, resultado,
+                motivo=erro_final)
+        return self._finalizar_e_libertar(
+            spec.id, execucao_id, tentativas, estado=estado_final,
+            erro=erro_final, reserva_versao=reserva_versao,
+            responsavel=responsavel)
+
+    # ── Monitorização de threads após timeout (Bloco 2) ───────────────────
+
+    def _criar_monitora_e_bloquear(self, task_id: str, execucao_id: int,
+                                   tentativas: int, reserva_versao: int,
+                                   responsavel: str, thread,
+                                   resultado: dict, motivo: str) -> ResultadoExecucao:
+        """Cria uma thread monitora para acompanhar a thread original após
+        timeout com thread activa.
+
+        Devolve imediatamente ResultadoExecucao(estado='bloqueada').
+        Não chama _finalizar() nem libertar_reserva(). A monitora tratará
+        do desfecho quando a thread original terminar.
+        """
+        monitora = threading.Thread(
+            target=self._monitorar_thread,
+            args=(thread, resultado, task_id, execucao_id,
+                  tentativas, reserva_versao, responsavel,
+                  self.uri, time.monotonic()),
+            daemon=True,
+            name=f'monitor-{task_id}',
+        )
+        try:
+            monitora.start()
+        except Exception as erro:  # noqa: BLE001 — falha ao criar/iniciar monitora
+            logger.exception(
+                'Falha ao criar/iniciar monitora da tarefa %s '
+                '(execucao=%s, versao=%s, responsavel=%s)',
+                task_id, execucao_id, reserva_versao, responsavel)
+            # Não libertar nem finalizar: a thread original pode estar activa.
+            return ResultadoExecucao(
+                estado='bloqueada', execucao_id=execucao_id,
+                tentativas=tentativas, erro=motivo)
+
+        return ResultadoExecucao(
+            estado='bloqueada', execucao_id=execucao_id,
+            tentativas=tentativas, erro=motivo)
+
+    def _monitorar_thread(self, thread_original, resultado: dict,
+                          task_id: str, execucao_id: int,
+                          tentativas: int, reserva_versao: int,
+                          responsavel: str, uri: str, inicio: float) -> None:
+        """Acompanha a thread original até terminar e atualiza a TaskRun.
+
+        Não inicia retries nem executa novamente o corpo. A libertação da
+        reserva só ocorre depois de confirmado o término da thread original.
+        """
+        try:
+            thread_original.join()  # espera sem timeout: só termina quando a thread original termina
+        except Exception as erro_join:  # noqa: BLE001
+            # Não foi possível confirmar o término da thread: não libertar,
+            # não finalizar. Registar com contexto para diagnóstico.
+            logger.exception(
+                'Falha ao aguardar o término da thread da tarefa %s '
+                '(execucao=%s, reserva_versao=%s, responsavel=%s)',
+                task_id, execucao_id, reserva_versao, responsavel)
+            return
+
+        # A thread original terminou. Ler o resultado final (join estabelece
+        # happens-before; leitura segura do resultado partilhado).
+        estado_r = resultado.get('estado')
+        duracao_ms = max(0, int((time.monotonic() - inicio) * 1000))
+
+        if estado_r == 'sucesso':
+            estado_final, mensagem, erro = 'sucesso', resultado.get('mensagem'), None
+        elif estado_r == 'erro':
+            estado_final, mensagem, erro = 'falha', None, (
+                resultado.get('erro') or 'erro desconhecido')
+        else:
+            # Resultado ausente ou inválido: falha explícita, sem inventar sucesso.
+            estado_final, mensagem, erro = 'falha', None, (
+                'resultado da execução não disponível')
+
+        # 1. Atualizar a TaskRun condicionalmente e libertar a reserva numa
+        # única transação (BEGIN IMMEDIATE + um único commit). Não iniciar
+        # nova execução nem repetir efeitos externos.
+        try:
+            resultado = finalizar_execucao_e_libertar_reserva(
+                uri, task_id=task_id, execucao_id=execucao_id,
+                tentativas=tentativas, estado=estado_final,
+                reserva_versao=reserva_versao, responsavel=responsavel,
+                mensagem=mensagem, erro=erro, motivo='fim de execução')
+            if not resultado.sucesso:
+                logger.error(
+                    'Finalização e libertação da tarefa %s não concluídas '
+                    '(execucao=%s, motivo=%s)',
+                    task_id, execucao_id, resultado.motivo)
+        except Exception:  # noqa: BLE001 — não simular sucesso
+            logger.exception(
+                'Falha na transação de finalização e libertação da tarefa %s '
+                '(execucao=%s, reserva_versao=%s)',
+                task_id, execucao_id, reserva_versao)
+
+    def _finalizar_condicional(self, execucao_id: int, tentativas: int,
+                               estado: str, *, mensagem: str = None,
+                               erro: str = None, duracao_ms: int = None) -> None:
+        """Atualiza a TaskRun apenas se ainda estiver em_execucao.
+
+        Usa UPDATE condicional na base de dados (WHERE id = id AND estado =
+        'em_execucao') para evitar sobrescrever um estado terminal definido por
+        outro processo. Se nenhuma linha for atualizada, não sobrescreve o
+        estado existente.
+        """
+        with self._sessao() as sessao:
+            stmt = (
+                update(models.TaskRun)
+                .where(models.TaskRun.id == execucao_id,
+                       models.TaskRun.estado == 'em_execucao')
+                .values(estado=estado, tentativas=tentativas,
+                        fim=models.agora(),
+                        duracao_ms=duracao_ms,
+                        mensagem=mensagem, erro=erro)
+                .execution_options(synchronize_session=False)
+            )
+            sessao.execute(stmt)
+            sessao.commit()
 
     def _correr_tentativa(self, spec: TaskSpec,
                           timeout: float) -> tuple:
-        """Corre o corpo numa thread própria; devolve (estado, msg, erro, thr)."""
+        """Corre o corpo numa thread própria; devolve
+        (estado, msg, erro, thread, resultado_compartilhado).
+
+        O ``resultado_compartilhado`` é um dict mutável preenchido pelo
+        corpo da tarefa; é partilhado com a thread monitora (Bloco 2) para
+        que esta possa consultar o resultado final depois de a thread
+        terminar.
+        """
         resultado = {}
         app = current_app._get_current_object() if has_app_context() else None
 
@@ -226,7 +438,15 @@ class Executor:
         inicio = time.monotonic()
         thread = threading.Thread(target=corpo, daemon=True,
                                   name=f'task-{spec.id}')
-        thread.start()
+        try:
+            thread.start()
+        except Exception as erro:  # noqa: BLE001 — corpo nunca começou
+            # Falha comprovada antes de o corpo começar: devolver erro com
+            # thread=None (o chamador compensa a reserva).
+            duracao_ms = int((time.monotonic() - inicio) * 1000)
+            return ('erro', None,
+                    f'falha ao iniciar a thread: {type(erro).__name__}: '
+                    f'{erro}\n[duração {duracao_ms}ms]', None, resultado)
         thread.join(timeout)
 
         if thread.is_alive():
@@ -236,14 +456,15 @@ class Executor:
             return ('timeout',
                     f'tentativa excedeu {timeout}s',
                     f'timeout de {timeout}s atingido '
-                    f'(duração parcial {duracao_ms}ms)', thread)
+                    f'(duração parcial {duracao_ms}ms)', thread, resultado)
 
         duracao_ms = int((time.monotonic() - inicio) * 1000)
         if resultado.get('estado') == 'sucesso':
-            return ('sucesso', resultado.get('mensagem'), None, None)
+            return ('sucesso', resultado.get('mensagem'), None, None,
+                    resultado)
         return ('erro', None,
                 (resultado.get('erro') or 'erro desconhecido')
-                + f'\n[duração {duracao_ms}ms]', None)
+                + f'\n[duração {duracao_ms}ms]', None, resultado)
 
     def _finalizar(self, execucao_id: int, tentativas: int, *, estado: str,
                    mensagem: str = None, erro: str = None) -> None:
@@ -260,6 +481,72 @@ class Executor:
             run.mensagem = mensagem
             run.erro = erro
             sessao.commit()
+
+    # ── Reserva: compensação e libertação ─────────────────────────────────
+
+    def _compensar(self, task_id: str, reserva_versao: int,
+                   responsavel: str) -> None:
+        """Liberta a reserva quando o corpo comprovadamente nunca começou.
+
+        Falha de libertação é registada mas não propaga (a reserva fica para
+        reconciliação).
+        """
+        try:
+            resultado = libertar_reserva(
+                self.uri, task_id=task_id, reserva_versao=reserva_versao,
+                responsavel=responsavel, motivo='compensacao')
+            if not resultado.liberado:
+                logger.error(
+                    'Compensação de reserva de %s não libertou (motivo=%s)',
+                    task_id, resultado.motivo)
+        except Exception:  # noqa: BLE001 — não mascarar o fluxo principal
+            logger.exception(
+                'Falha ao compensar reserva de %s (versao=%s)',
+                task_id, reserva_versao)
+
+    def _finalizar_e_libertar(self, task_id: str, execucao_id: int,
+                              tentativas: int, *, estado: str,
+                              mensagem: str = None, erro: str = None,
+                              reserva_versao: int = None,
+                              responsavel: str = None) -> ResultadoExecucao:
+        """Finaliza a TaskRun e liberta a reserva numa única transação.
+
+        A finalização da TaskRun, a libertação da reserva e a respetiva
+        auditoria ocorrem na mesma transação SQLite (BEGIN IMMEDIATE + um
+        único commit). Se a finalização da TaskRun não for confirmada, a
+        reserva não é libertada.
+
+        Se a transação falhar, o resultado NÃO é apresentado como sucesso.
+        """
+        try:
+            resultado = finalizar_execucao_e_libertar_reserva(
+                self.uri, task_id=task_id, execucao_id=execucao_id,
+                tentativas=tentativas, estado=estado,
+                reserva_versao=reserva_versao, responsavel=responsavel,
+                mensagem=mensagem, erro=erro, motivo='fim de execução')
+        except Exception as erro_transacao:  # noqa: BLE001
+            logger.exception(
+                'Falha na transação de finalização e libertação da tarefa %s '
+                '(execucao=%s, reserva_versao=%s)',
+                task_id, execucao_id, reserva_versao)
+            return ResultadoExecucao(
+                estado='falha', execucao_id=execucao_id,
+                tentativas=tentativas,
+                erro=(erro or 'desfecho incerto')
+                + f' | transação: {erro_transacao}')
+
+        if not resultado.sucesso:
+            # A transação foi revertida: a TaskRun não foi finalizada nem a
+            # reserva libertada. Devolver falha sem mascarar como sucesso.
+            return ResultadoExecucao(
+                estado='falha', execucao_id=execucao_id,
+                tentativas=tentativas,
+                erro=(erro or 'desfecho incerto')
+                + f' | {resultado.motivo}')
+
+        return ResultadoExecucao(
+            estado=estado, execucao_id=execucao_id, tentativas=tentativas,
+            mensagem=mensagem, erro=erro)
 
     # ── Pedidos manuais ───────────────────────────────────────────────────
 
@@ -304,6 +591,14 @@ class Executor:
                     pedido.tentativas = max(0, pedido.tentativas - 1)
                     pedido.worker_id = None
                     pedido.reclamado_em = None
+                    pedido.lease_expira_em = None
+                    pedido.erro = resultado.erro
+                elif self._motivo_nao_autorizada(resultado.erro):
+                    # Rejeição explícita por falta de autorização individual:
+                    # estado terminal, não volta para polling. Não criar
+                    # novos estados; reaproveita 'falhou' existente.
+                    pedido.estado = 'falhou'
+                    pedido.execucao_id = None
                     pedido.lease_expira_em = None
                     pedido.erro = resultado.erro
                 else:
