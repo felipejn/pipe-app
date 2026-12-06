@@ -8,7 +8,7 @@ import uuid
 from app import create_app
 from app.tasks import models, registry
 from app.tasks.executor import Executor
-from app.tasks.polling import PollerPedidos
+from app.tasks.polling import PollerConfig, PollerPedidos
 from app.tasks.scheduler import SchedulerTarefas
 
 logger = logging.getLogger(__name__)
@@ -16,14 +16,16 @@ logger = logging.getLogger(__name__)
 
 class WorkerTarefas:
     def __init__(self, app=None, *, intervalo_polling_s=5.0,
-                 intervalo_heartbeat_s=15.0):
+                 intervalo_heartbeat_s=15.0, intervalo_config_s=15.0):
         self.app = app
         self.intervalo_polling_s = intervalo_polling_s
         self.intervalo_heartbeat_s = intervalo_heartbeat_s
+        self.intervalo_config_s = intervalo_config_s
         self.worker_id = f'worker-{uuid.uuid4().hex[:16]}'
         self.executor = None
         self.poller = None
         self.scheduler = None
+        self.poller_config = None
         self._parar = threading.Event()
         self._heartbeat_thread = None
 
@@ -42,6 +44,8 @@ class WorkerTarefas:
             self.scheduler.carregar()
             self.poller = PollerPedidos(
                 self.app, self.executor, self.intervalo_polling_s)
+            self.poller_config = PollerConfig(
+                self.app, self.scheduler, self.intervalo_config_s)
         self._actualizar_heartbeat()
 
     def _actualizar_heartbeat(self):
@@ -57,6 +61,7 @@ class WorkerTarefas:
         self.poller.iniciar()
         try:
             self.scheduler.iniciar()
+            self.poller_config.iniciar()
         except Exception:
             self.poller.encerrar()
             raise
@@ -74,6 +79,10 @@ class WorkerTarefas:
 
     def encerrar(self):
         self._parar.set()
+        # Parar o poller de configurações antes do scheduler: o scheduler só
+        # é encerrado com o poller morto, evitando corridas em recarregar_tudo().
+        if self.poller_config:
+            self.poller_config.encerrar()
         if self.scheduler:
             self.scheduler.encerrar()
         if self.poller:

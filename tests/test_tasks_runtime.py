@@ -295,6 +295,22 @@ def test_worker_actualiza_heartbeat_e_encerramento_e_controlado(runtime):
     assert not worker.scheduler.ativo
 
 
+def test_worker_encerra_poller_config_ao_terminar(runtime):
+    """O worker arranca o PollerConfig e encerra-o antes do scheduler."""
+    from app.tasks.worker import WorkerTarefas
+
+    app, uri = runtime
+    worker = WorkerTarefas(app=app, intervalo_polling_s=0.02,
+                           intervalo_heartbeat_s=0.02, intervalo_config_s=0.02)
+    worker.inicializar(uri=uri)
+    worker.iniciar_servicos()
+    time.sleep(0.06)
+    assert worker.poller_config.ativo
+    worker.encerrar()
+    assert not worker.poller_config.ativo
+    assert not worker.scheduler.ativo
+
+
 def test_worker_respeita_armamento_do_ambiente(runtime, monkeypatch):
     """O worker cria a app via create_app() e respeita PIPE_TASKS_ARMADO do ambiente."""
     import os
