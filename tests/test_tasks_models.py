@@ -7,7 +7,7 @@ nunca `instance/`.
 """
 import pytest
 from unittest.mock import patch
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from app.tasks import models
@@ -317,3 +317,624 @@ def test_integridade_sem_sessao_a_abandonar(sessao):
     sessao.commit()
     assert run.estado == 'pendente'
     assert run.origem == 'manual'
+
+
+
+# ── 9. task_config: versao, persistência e auditoria ────────────────────────
+
+def test_configurar_config_cria_com_versao_zero(sessao):
+    """Criacao inicial: versao = 0, auditoria registada."""
+    _registar_tarefa_valida('t_nova')
+    agora = models.agora()
+    config, alterado = models.configurar_config(
+        sessao, task_id='t_nova',
+        agendamento='{"tipo": "diario", "parametros": {"hora": 7, "minuto": 0}}',
+        activa=False, timeout_s=600, tentativas_max=1,
+        agora=agora, responsavel='admin', origem='web', motivo='inicial')
+    sessao.commit()
+
+    assert alterado is True
+    assert config.versao == 0
+    assert config.activa is False
+    assert config.timeout_s == 600
+    assert config.tentativas_max == 1
+
+    auditoria = sessao.query(models.TaskQueueAudit).filter_by(
+        task_id='t_nova', acao='reconfigurar').all()
+    assert len(auditoria) == 1
+    assert auditoria[0].responsavel == 'admin'
+    assert auditoria[0].origem == 'web'
+    assert auditoria[0].motivo == 'inicial'
+    assert auditoria[0].resultado == 'sucesso'
+
+
+def test_configurar_config_actualiza_e_incrementa_versao(sessao):
+    """Alteracao efetiva incrementa a versao e grava auditoria."""
+    _registar_tarefa_valida('t_existente')
+    agora = models.agora()
+    models.configurar_config(
+        sessao, task_id='t_existente', activa=False, agora=agora,
+        responsavel='admin', origem='web', motivo='desativar')
+    sessao.commit()
+    v1 = sessao.get(models.TaskConfig, 't_existente').versao
+
+    agora2 = models.agora()
+    models.configurar_config(
+        sessao, task_id='t_existente', agendamento=None, activa=True,
+        agora=agora2, responsavel='admin', origem='web', motivo='reativar')
+    sessao.commit()
+    v2 = sessao.get(models.TaskConfig, 't_existente').versao
+
+    assert v2 == v1 + 1
+    assert sessao.get(models.TaskConfig, 't_existente').activa is True
+    auditorias = sessao.query(models.TaskQueueAudit).filter_by(
+        task_id='t_existente', acao='reconfigurar').all()
+    assert len(auditorias) == 2
+
+
+def test_configurar_config_sem_alteracao_nao_incrementa_versao(sessao):
+    """Valores iguais aos ja guardados: versao nao incrementa, sem auditoria."""
+    _registar_tarefa_valida('t_sem_mudanca')
+    agora = models.agora()
+    models.configurar_config(
+        sessao, task_id='t_sem_mudanca', activa=False, agora=agora,
+        responsavel='admin', origem='web', motivo='desativar')
+    sessao.commit()
+    v1 = sessao.get(models.TaskConfig, 't_sem_mudanca').versao
+
+    # Mesmos valores -> nao ha alteracao efetiva
+    config, alterado = models.configurar_config(
+        sessao, task_id='t_sem_mudanca', activa=False, agora=agora,
+        responsavel='admin', origem='web', motivo='desativar')
+    sessao.commit()
+    v2 = sessao.get(models.TaskConfig, 't_sem_mudanca').versao
+
+    assert alterado is False
+    assert v2 == v1
+    auditorias = sessao.query(models.TaskQueueAudit).filter_by(
+        task_id='t_sem_mudanca', acao='reconfigurar').all()
+    assert len(auditorias) == 1  # apenas a primeira
+
+
+def test_configurar_config_limpar_override_explícito(sessao):
+    """None passado explicitamente limpa o override (agendamento NULL)."""
+    _registar_tarefa_valida('t_limpar')
+    agora = models.agora()
+    models.configurar_config(
+        sessao, task_id='t_limpar',
+        agendamento='{"tipo": "diario", "parametros": {"hora": 7, "minuto": 0}}',
+        activa=True, agora=agora, responsavel='admin', origem='web',
+        motivo='override')
+    sessao.commit()
+    assert sessao.get(models.TaskConfig, 't_limpar').agendamento is not None
+
+    # Limpar explicitamente: agendamento=None define NULL
+    config, alterado = models.configurar_config(
+        sessao, task_id='t_limpar', agendamento=None, agora=agora,
+        responsavel='admin', origem='web', motivo='limpar override')
+    sessao.commit()
+
+    assert alterado is True
+    assert sessao.get(models.TaskConfig, 't_limpar').agendamento is None
+    assert sessao.get(models.TaskConfig, 't_limpar').versao == 1
+
+
+def test_configurar_config_rollback_quando_auditoria_falha(sessao):
+    """Se a auditoria falhar, a alteracao da configuracao e revertida."""
+    _registar_tarefa_valida('t_rollback')
+    agora = models.agora()
+    original_add = sessao.add
+
+    def falhar_se_auditoria(obj):
+        if isinstance(obj, models.TaskQueueAudit):
+            raise models.IntegrityError('stmt', 'params',
+                                        Exception('origem'))
+        return original_add(obj)
+
+    sessao.add = falhar_se_auditoria
+    try:
+        models.configurar_config(
+            sessao, task_id='t_rollback',
+            agendamento='{"tipo": "diario", "parametros": {"hora": 7, "minuto": 0}}',
+            activa=False, agora=agora, responsavel='admin', origem='web',
+            motivo='falha auditoria')
+        sessao.commit()
+        assert False, 'deveria ter lancado IntegrityError'
+    except models.IntegrityError:
+        sessao.rollback()
+    finally:
+        sessao.add = original_add
+
+    # A configuracao nao deve ter sido persistida
+    assert sessao.get(models.TaskConfig, 't_rollback') is None
+    auditorias = sessao.query(models.TaskQueueAudit).filter_by(
+        task_id='t_rollback').all()
+    assert len(auditorias) == 0
+
+
+def test_triggers_audit_continuam_append_only(sessao):
+    """UPDATE e DELETE na task_queue_audit sao rejeitados pelos triggers."""
+    _registar_tarefa_valida('t_trigger')
+    agora = models.agora()
+    models.configurar_config(
+        sessao, task_id='t_trigger', activa=False, agora=agora,
+        responsavel='admin', origem='web', motivo='teste trigger')
+    sessao.commit()
+
+    linha = sessao.query(models.TaskQueueAudit).filter_by(
+        task_id='t_trigger').first()
+    assert linha is not None
+
+    # UPDATE rejeitado
+    try:
+        sessao.execute(
+            models.text("UPDATE task_queue_audit SET motivo='x' WHERE id=:id"),
+            {'id': linha.id})
+        sessao.commit()
+        assert False, 'UPDATE deveria ser rejeitado pelo trigger'
+    except Exception:
+        sessao.rollback()
+
+    # DELETE rejeitado
+    try:
+        sessao.execute(
+            models.text("DELETE FROM task_queue_audit WHERE id=:id"),
+            {'id': linha.id})
+        sessao.commit()
+        assert False, 'DELETE deveria ser rejeitado pelo trigger'
+    except Exception:
+        sessao.rollback()
+
+    # A linha deve continuar intacta
+    assert sessao.query(models.TaskQueueAudit).filter_by(
+        id=linha.id).count() == 1
+
+
+def test_criar_esquema_adiciona_versao_a_task_config_existente(tmp_path):
+    """BD existente sem coluna versao: criar_esquema adiciona via ALTER TABLE."""
+    uri = f'sqlite:///{tmp_path}/existe.db'
+    engine = models.obter_engine(uri)
+    with engine.begin() as ligacao:
+        ligacao.exec_driver_sql(
+            'CREATE TABLE task_config ('
+            'task_id VARCHAR(80) PRIMARY KEY, '
+            'agendamento TEXT, '
+            'activa BOOLEAN NOT NULL DEFAULT 1, '
+            'timeout_s REAL, '
+            'tentativas_max INTEGER, '
+            'atualizado_em DATETIME NOT NULL)'
+        )
+    models.limpar_cache()
+    models.criar_esquema(uri)
+    with models.obter_engine(uri).connect() as ligacao:
+        colunas = [linha[1] for linha in ligacao.exec_driver_sql(
+            'PRAGMA table_info(task_config)').fetchall()]
+    assert 'versao' in colunas
+    models.limpar_cache()
+
+
+def test_obter_config_retorna_versao(sessao):
+    """obter_config devolve a versao atualizada."""
+    _registar_tarefa_valida('t_versao')
+    agora = models.agora()
+    models.configurar_config(
+        sessao, task_id='t_versao', activa=True, agora=agora,
+        responsavel='admin', origem='web', motivo='v1')
+    sessao.commit()
+    assert sessao.get(models.TaskConfig, 't_versao').versao == 0
+
+    models.configurar_config(
+        sessao, task_id='t_versao', timeout_s=900, agora=agora,
+        responsavel='admin', origem='web', motivo='v2')
+    sessao.commit()
+    assert sessao.get(models.TaskConfig, 't_versao').versao == 1
+    assert sessao.get(models.TaskConfig, 't_versao').timeout_s == 900
+
+
+def _registar_tarefa_valida(task_id='t_valida'):
+    """Regista uma tarefa no registry para uso nos testes."""
+    from app.tasks.registry import TaskSpec, registar_task
+    registar_task(TaskSpec(
+        id=task_id, nome=f'Tarefa {task_id}', funcao=lambda: None,
+        categoria='teste', activa=True, manual=True))
+
+
+def test_configurar_config_concorrencia_versao_incrementa_corretamente(
+        sessao):
+    """Duas alteracoes sequenciais incrementam a versao sem lost update."""
+    _registar_tarefa_valida('t_concorrente')
+    agora = models.agora()
+
+    def versao_bd(task_id):
+        return sessao.execute(
+            models.select(models.TaskConfig.versao).where(
+                models.TaskConfig.task_id == task_id)).scalar()
+
+    # Criacao: versao 0
+    models.configurar_config(
+        sessao, task_id='t_concorrente', activa=False, agora=agora,
+        responsavel='admin', origem='web', motivo='v1')
+    sessao.commit()
+    assert versao_bd('t_concorrente') == 0
+    assert sessao.get(models.TaskConfig, 't_concorrente').activa is False
+
+    # Primeira atualizacao efetiva: versao 0 -> 1
+    agora2 = models.agora()
+    models.configurar_config(
+        sessao, task_id='t_concorrente', timeout_s=900, agora=agora2,
+        responsavel='admin', origem='web', motivo='v2')
+    sessao.commit()
+    assert versao_bd('t_concorrente') == 1
+    config = sessao.get(models.TaskConfig, 't_concorrente')
+    assert config.activa is False  # preservado da criacao
+    assert config.timeout_s == 900
+
+
+def test_configurar_config_concorrencia_sem_lost_update(uri):
+    """Duas alteracoes concorrentes em sessoes separadas nao perdem atualizacao."""
+    _registar_tarefa_valida('t_concorrente2')
+    models.criar_esquema(uri)
+    agora = models.agora()
+
+    def versao_bd(s):
+        return s.execute(
+            models.select(models.TaskConfig.versao).where(
+                models.TaskConfig.task_id == 't_concorrente2')).scalar()
+
+    sessao_a = models.obter_sessao(uri)
+    sessao_b = models.obter_sessao(uri)
+
+    # Sessao A: criacao, versao 0
+    models.configurar_config(
+        sessao_a, task_id='t_concorrente2', activa=False, agora=agora,
+        responsavel='admin', origem='web', motivo='v1')
+    sessao_a.commit()
+    assert versao_bd(sessao_a) == 0
+
+    # Sessao B: atualizacao (le versao 0 da BD), incrementa para 1
+    agora_b = models.agora()
+    models.configurar_config(
+        sessao_b, task_id='t_concorrente2', timeout_s=900, agora=agora_b,
+        responsavel='admin', origem='web', motivo='v2')
+    sessao_b.commit()
+    assert versao_bd(sessao_b) == 1
+
+    # Sessao A: atualizacao (le versao 1 da BD, nao versao 0 antiga),
+    # incrementa para 2 — nao houve lost update
+    agora2 = models.agora()
+    models.configurar_config(
+        sessao_a, task_id='t_concorrente2', tentativas_max=5, agora=agora2,
+        responsavel='admin', origem='web', motivo='v3')
+    sessao_a.commit()
+    assert versao_bd(sessao_a) == 2
+    config = sessao_a.get(models.TaskConfig, 't_concorrente2')
+    assert config.activa is False   # preservado da criacao
+    assert config.timeout_s == 900  # preservado da sessao B
+    assert config.tentativas_max == 5  # definido pela sessao A
+
+    sessao_a.close()
+    sessao_b.close()
+
+
+def test_configurar_config_rejeita_task_id_inexistente(sessao):
+    """task_id nao registado no registry e rejeitado antes de qualquer escrita."""
+    agora = models.agora()
+
+    try:
+        models.configurar_config(
+            sessao, task_id='tarefa_inexistente', activa=False, agora=agora,
+            responsavel='admin', origem='web', motivo='inexistente')
+        sessao.commit()
+        assert False, 'deveria ter lancado ErroRegisto'
+    except models.ErroRegisto:
+        sessao.rollback()
+
+    # Nada persistido em nenhuma tabela
+    assert sessao.get(models.TaskConfig, 'tarefa_inexistente') is None
+    assert sessao.get(models.TaskQueue, 'tarefa_inexistente') is None
+    assert sessao.query(models.TaskQueueAudit).filter_by(
+        task_id='tarefa_inexistente').count() == 0
+
+
+def test_configurar_config_sessao_sem_transacao_persiste(sessao):
+    """Sessao sem transacao previa: alteracao persiste corretamente."""
+    _registar_tarefa_valida('t_bloqueio_nova')
+    agora = models.agora()
+
+    config, alterado = models.configurar_config(
+        sessao, task_id='t_bloqueio_nova', activa=False, agora=agora,
+        responsavel='admin', origem='web', motivo='v1')
+    sessao.commit()
+
+    assert alterado is True
+    assert sessao.get(models.TaskConfig, 't_bloqueio_nova').activa is False
+
+
+def test_configurar_config_apos_select_simples_persiste(sessao):
+    """Sessao que so fez SELECT (leitura pura, sem transacao de escrita):
+    alteracao persiste corretamente."""
+    _registar_tarefa_valida('t_bloqueio_select')
+    agora = models.agora()
+
+    # Leitura pura na mesma sessao antes de configurar_config
+    sessao.execute(
+        models.select(models.TaskConfig).where(
+            models.TaskConfig.task_id == 't_bloqueio_select'))
+
+    # A ligacao DBAPI nao tem transacao ativa (leitura pura em WAL)
+    dbapi_conn = sessao.connection()._dbapi_connection
+    assert dbapi_conn.in_transaction is False
+
+    config, alterado = models.configurar_config(
+        sessao, task_id='t_bloqueio_select', activa=False, agora=agora,
+        responsavel='admin', origem='web', motivo='v1')
+    sessao.commit()
+
+    assert alterado is True
+    assert sessao.get(models.TaskConfig, 't_bloqueio_select').activa is False
+
+
+def test_configurar_config_rejeita_sessao_com_transacao_ativa_select(sessao):
+    """Sessao com BEGIN explícito seguido de SELECT (transacao SQLite ativa,
+    possivelmente de leitura): rejeita com RuntimeError."""
+    _registar_tarefa_valida('t_bloqueio_begin_select')
+    agora = models.agora()
+
+    sessao.execute(text('BEGIN'))
+    sessao.execute(text('SELECT 1'))
+
+    dbapi_conn = sessao.connection()._dbapi_connection
+    assert dbapi_conn.in_transaction is True
+
+    try:
+        models.configurar_config(
+            sessao, task_id='t_bloqueio_begin_select', activa=False,
+            agora=agora, responsavel='admin', origem='web', motivo='v1')
+        sessao.commit()
+        assert False, 'deveria ter lancado RuntimeError'
+    except RuntimeError:
+        sessao.rollback()
+
+    # Nada persistido
+    assert sessao.get(models.TaskConfig, 't_bloqueio_begin_select') is None
+
+
+def test_configurar_config_rejeita_sessao_apos_insert(sessao):
+    """Sessao apos INSERT (transacao de escrita ativa): rejeita com
+    RuntimeError (rejeicao conservadora)."""
+    _registar_tarefa_valida('t_bloqueio_insert')
+
+    # Criar uma tabela temporaria para fazer INSERT sem afetar o esquema
+    sessao.execute(
+        text('CREATE TABLE IF NOT EXISTS _teste_bloqueio (id INTEGER PRIMARY KEY)'))
+    sessao.execute(
+        text('INSERT INTO _teste_bloqueio (id) VALUES (1)'))
+
+    dbapi_conn = sessao.connection()._dbapi_connection
+    assert dbapi_conn.in_transaction is True
+
+    try:
+        models.configurar_config(
+            sessao, task_id='t_bloqueio_insert', activa=False,
+            agora=models.agora(), responsavel='admin', origem='web',
+            motivo='v1')
+        sessao.commit()
+        assert False, 'deveria ter lancado RuntimeError'
+    except RuntimeError:
+        sessao.rollback()
+
+    # Nada persistido em task_config
+    assert sessao.get(models.TaskConfig, 't_bloqueio_insert') is None
+
+
+def test_configurar_config_concorrencia_sem_lost_update_sequencial(uri):
+    """Duas alteracoes sequenciais no mesmo task_id: versao sequencial,
+    ambos campos preservados, dois registos de auditoria. Sem lost update."""
+    _registar_tarefa_valida('t_campos_diferentes2')
+    models.criar_esquema(uri)
+
+    # Criacao inicial (versao 0, activa=True por defeito)
+    s_inicial = models.obter_sessao(uri)
+    agora = models.agora()
+    models.configurar_config(
+        s_inicial, task_id='t_campos_diferentes2', agora=agora,
+        responsavel='admin', origem='web', motivo='inicial')
+    s_inicial.commit()
+    s_inicial.close()
+
+    # Sessao A: altera activa=False (versao 0 -> 1)
+    s_a = models.obter_sessao(uri)
+    agora_a = models.agora()
+    models.configurar_config(
+        s_a, task_id='t_campos_diferentes2', activa=False, agora=agora_a,
+        responsavel='admin', origem='web', motivo='v1')
+    s_a.commit()
+
+    def versao_bd(s):
+        return s.execute(
+            models.select(models.TaskConfig.versao).where(
+                models.TaskConfig.task_id == 't_campos_diferentes2')).scalar()
+
+    assert versao_bd(s_a) == 1
+    s_a.close()
+
+    # Sessao B: altera timeout_s=900 (versao 1 -> 2). Lê a versão atualizada
+    # da sessao A, evitando lost update.
+    s_b = models.obter_sessao(uri)
+    agora_b = models.agora()
+    models.configurar_config(
+        s_b, task_id='t_campos_diferentes2', timeout_s=900, agora=agora_b,
+        responsavel='admin', origem='web', motivo='v2')
+    s_b.commit()
+    assert versao_bd(s_b) == 2
+
+    config = s_b.get(models.TaskConfig, 't_campos_diferentes2')
+    assert config.activa is False   # preservado da sessao A
+    assert config.timeout_s == 900  # definido pela sessao B
+
+    auditorias = s_b.query(models.TaskQueueAudit).filter_by(
+        task_id='t_campos_diferentes2', acao='reconfigurar').all()
+    # 1 criacao + 2 atualizacoes = 3 auditorias no total
+    atualizacoes = [a for a in auditorias if a.estado_anterior == 'actualizado']
+    assert len(atualizacoes) == 2  # uma por alteracao efetiva
+
+    s_b.close()
+
+
+def test_configurar_config_concorrencia_sem_lost_update_concorrente(uri):
+    """Duas sessoes concorrentes (threads) alteram o mesmo task_id:
+    UPDATE condicional atomico previne lost update. Apenas uma escreve,
+    a outra e rejeitada por conflito de versao. Versao sequencial.
+
+    Usa threading.Barrier(2) para garantir que ambas as sessoes leem a
+    versao inicial (0) antes de qualquer uma executar o UPDATE, de modo
+    a reproduzir o cenario de lost update sem a protecao do WHERE versao.
+    """
+    _registar_tarefa_valida('t_concorrente_final')
+    models.criar_esquema(uri)
+
+    # Criacao inicial (versao 0, activa=True por defeito)
+    s_inicial = models.obter_sessao(uri)
+    agora = models.agora()
+    models.configurar_config(
+        s_inicial, task_id='t_concorrente_final', agora=agora,
+        responsavel='admin', origem='web', motivo='inicial')
+    s_inicial.commit()
+    s_inicial.close()
+    models.limpar_cache()
+
+    resultados = {}
+    erros = {}
+    ler_barreira = __import__('threading').Barrier(2)
+    escrita_barreira = __import__('threading').Barrier(2)
+
+    def sessao_escreve(nome, activa_val, timeout_val):
+        try:
+            s = models.obter_sessao(uri)
+            # Ler a configuracao para obter a versao inicial
+            config_inicial = s.get(models.TaskConfig, 't_concorrente_final')
+            versao_lida = config_inicial.versao
+            # Barreira: ambas as sessoes devem ter lido a versao antes
+            # de qualquer uma tentar escrever.
+            ler_barreira.wait()
+            escrita_barreira.wait()
+            agora = models.agora()
+            models.configurar_config(
+                s, task_id='t_concorrente_final',
+                activa=activa_val, timeout_s=timeout_val, agora=agora,
+                responsavel='admin', origem='web', motivo=f'v{nome}')
+            s.commit()
+            resultados[nome] = ('ok', versao_lida)
+            s.close()
+        except Exception as exc:  # noqa: BLE001
+            erros[nome] = exc
+
+    import threading
+    ta = threading.Thread(target=sessao_escreve, args=('A', False, None))
+    tb = threading.Thread(target=sessao_escreve, args=('B', True, 900))
+    ta.start()
+    tb.start()
+    ta.join()
+    tb.join()
+
+    # Ambas devem ter lido a versao 0 (criacao inicial)
+    versoes_lidas = {r[1] for r in resultados.values() if r[0] == 'ok'}
+    assert 0 in versoes_lidas, f'esperava versao lida 0, obteve {versoes_lidas}'
+
+    # Exatamente uma sessao deve ter sucesso, a outra rejeitada por conflito
+    assert len(resultados) == 1, f'esperava 1 sucesso, obteve {resultados}'
+    assert len(erros) == 1, f'esperava 1 erro, obteve {erros}'
+    assert isinstance(list(erros.values())[0], ValueError)
+
+    # Versao na BD deve ser 1 (apenas uma escrita bem-sucedida)
+    s_ver = models.obter_sessao(uri)
+    try:
+        def versao_bd():
+            return s_ver.execute(
+                models.select(models.TaskConfig.versao).where(
+                    models.TaskConfig.task_id == 't_concorrente_final')).scalar()
+        assert versao_bd() == 1, f'versao esperada 1, obtida {versao_bd()}'
+
+        config = s_ver.get(models.TaskConfig, 't_concorrente_final')
+        # Uma das duas sessoes escreveu: activa=False (sessao A) ou
+        # timeout_s=900 (sessao B), mas nao ambas (sem lost update).
+        assert (config.activa is False) or (config.timeout_s == 900)
+
+        auditorias = s_ver.query(models.TaskQueueAudit).filter_by(
+            task_id='t_concorrente_final', acao='reconfigurar').all()
+        atualizacoes = [a for a in auditorias if a.estado_anterior == 'actualizado']
+        assert len(atualizacoes) == 1  # apenas uma alteracao efetiva
+    finally:
+        s_ver.close()
+        models.limpar_cache()
+
+
+def test_configurar_config_falha_bloqueio_erro_propagado(uri):
+    """Outra conexao detem bloqueio de escrita: BEGIN IMMEDIATE falha com
+    SQLITE_BUSY; o erro e propagado e nada e persistido."""
+    _registar_tarefa_valida('t_falha_bloqueio')
+    models.criar_esquema(uri)
+
+    # Manter uma transacao de escrita aberta noutra conexao para bloquear
+    engine_bloqueio = models.obter_engine(uri)
+    ligacao_bloqueio = engine_bloqueio.connect()
+    ligacao_bloqueio.exec_driver_sql('BEGIN IMMEDIATE')
+
+    s = models.obter_sessao(uri)
+    try:
+        models.configurar_config(
+            s, task_id='t_falha_bloqueio', activa=False,
+            agora=models.agora(), responsavel='admin', origem='web',
+            motivo='v1')
+        s.commit()
+        assert False, 'deveria ter propagado o erro de bloqueio'
+    except Exception:
+        s.rollback()
+    finally:
+        ligacao_bloqueio.rollback()
+        ligacao_bloqueio.close()
+        models.limpar_cache()
+
+    # Nada persistido
+    s2 = models.obter_sessao(uri)
+    try:
+        assert s2.get(models.TaskConfig, 't_falha_bloqueio') is None
+        assert s2.query(models.TaskQueueAudit).filter_by(
+            task_id='t_falha_bloqueio').count() == 0
+    finally:
+        s2.close()
+        models.limpar_cache()
+
+
+def test_configurar_config_rollback_integral_quando_auditoria_falha(sessao):
+    """Falha na auditoria durante configurar_config: rollback integral,
+    nenhuma alteracao de task_config persistida."""
+    _registar_tarefa_valida('t_rollback_bloqueio')
+    agora = models.agora()
+    original_add = sessao.add
+
+    def falhar_se_auditoria(obj):
+        if isinstance(obj, models.TaskQueueAudit):
+            raise models.IntegrityError('stmt', 'params',
+                                        Exception('origem'))
+        return original_add(obj)
+
+    sessao.add = falhar_se_auditoria
+    try:
+        models.configurar_config(
+            sessao, task_id='t_rollback_bloqueio',
+            agendamento='{"tipo": "diario", "parametros": {"hora": 7, "minuto": 0}}',
+            activa=False, agora=agora, responsavel='admin', origem='web',
+            motivo='falha auditoria')
+        sessao.commit()
+        assert False, 'deveria ter lancado IntegrityError'
+    except models.IntegrityError:
+        sessao.rollback()
+    finally:
+        sessao.add = original_add
+
+    # Nada persistido
+    assert sessao.get(models.TaskConfig, 't_rollback_bloqueio') is None
+    assert sessao.get(models.TaskQueue, 't_rollback_bloqueio') is None
+    assert sessao.query(models.TaskQueueAudit).filter_by(
+        task_id='t_rollback_bloqueio').count() == 0

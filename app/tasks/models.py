@@ -25,7 +25,7 @@ from sqlalchemy import (Boolean, CheckConstraint, Date, DateTime, Float,
                         text, update)
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
-from typing import Optional
+from typing import Any, Optional
 
 from sqlalchemy.orm import (DeclarativeBase, Mapped, Session, mapped_column,
                             sessionmaker)
@@ -36,6 +36,7 @@ from app.tasks.process_identity import (
     PROCESSO_TERMINADO,
     classificar_identidade,
 )
+from app.tasks.registry import ErroRegisto, obter_task
 
 # ── Estados (espelham o briefing 4.4 + recuperação) ────────────────────────
 ESTADOS_EXECUCAO = ('pendente', 'em_execucao', 'sucesso', 'falha',
@@ -80,6 +81,30 @@ def _agora_actual() -> datetime:
 def agora() -> datetime:
     """Momento actual (UTC sem fuso)."""
     return _agora_actual()
+
+
+# Sentinela: distingue "campo nao enviado" (nao alterar) de
+# None passado explicitamente (limpar override / definir NULL).
+_NAO_ENVIADO = object()
+
+
+def _garante_registro_task_queue(sessao: Session, task_id: str) -> TaskQueue:
+    """Garante registo em task_queue (necessario para FK de task_queue_audit).
+
+    Nao altera registos existentes. Criados com autorizacao bloqueada e
+    estado ocioso, sem campos de reserva (compatível com as CHECKs).
+    """
+    linha = sessao.get(TaskQueue, task_id)
+    if linha is None:
+        linha = TaskQueue(
+            task_id=task_id,
+            autorizacao='bloqueada',
+            estado_operacional='ocioso',
+            reserva_versao=0,
+        )
+        sessao.add(linha)
+        sessao.flush()
+    return linha
 
 
 class Base(DeclarativeBase):
@@ -129,6 +154,8 @@ class TaskConfig(Base):
     timeout_s: Mapped[float] = mapped_column(Float, nullable=True)
     tentativas_max: Mapped[int] = mapped_column(Integer, nullable=True)
     atualizado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    versao: Mapped[int] = mapped_column(Integer, nullable=False,
+                                        default=0)
 
 
 class TaskPedido(Base):
@@ -438,6 +465,20 @@ def criar_esquema(uri: str = None) -> None:
         with engine.begin() as ligacao:
             ligacao.exec_driver_sql('PRAGMA journal_mode=WAL')
     Base.metadata.create_all(engine)
+    # task_config nao e gerida por Alembic (e sim por criar_esquema).
+    # O create_all nao altera tabelas ja existentes, pelo que em BDs
+    # antigas adicionamos a coluna versao aqui, de forma condicional.
+    with engine.begin() as ligacao:
+        colunas_existentes = [
+            linha[1] for linha in ligacao.exec_driver_sql(
+                'PRAGMA table_info(task_config)'
+            ).fetchall()
+        ]
+        if 'versao' not in colunas_existentes:
+            ligacao.exec_driver_sql(
+                'ALTER TABLE task_config ADD COLUMN versao '
+                'INTEGER NOT NULL DEFAULT 0'
+            )
     with engine.begin() as ligacao:
         for trigger_sql in _TRIGGERS_AUDITORIA:
             ligacao.exec_driver_sql(trigger_sql)
@@ -920,7 +961,14 @@ def guardar_config(sessao: Session, *, task_id: str, agendamento: str = None,
                    activa: bool = None, timeout_s: float = None,
                    tentativas_max: int = None,
                    agora: datetime = None) -> TaskConfig:
-    """Upsert da configuração; `None` significa «não alterar» esse campo."""
+    """Upsert da configuração (sem versão, sem auditoria).
+
+    Semântica do None: None significa «não alterar» esse campo.
+    Mantida por retrocompatibilidade. Futuras rotas administrativas devem
+    utilizar exclusivamente configurar_config(), que distingue campo não
+    enviado (_NAO_ENVIADO, não altera) de None passado explicitamente
+    (limpa override / define NULL), incrementa a versão e grava auditoria.
+    """
     momento = agora or _agora_actual()
     config = sessao.get(TaskConfig, task_id)
     if config is None:
@@ -942,6 +990,201 @@ def guardar_config(sessao: Session, *, task_id: str, agendamento: str = None,
         config.tentativas_max = tentativas_max
     config.atualizado_em = momento
     return config
+
+
+def configurar_config(
+    sessao: Session,
+    *,
+    task_id: str,
+    agendamento: Any = _NAO_ENVIADO,
+    activa: Any = _NAO_ENVIADO,
+    timeout_s: Any = _NAO_ENVIADO,
+    tentativas_max: Any = _NAO_ENVIADO,
+    agora: datetime = None,
+    responsavel: str = None,
+    origem: str = 'manual',
+    motivo: str = None,
+) -> tuple:
+    """Configura (upsert) a override de agendamento de uma tarefa com
+    versionamento e auditoria.
+
+    Regras:
+    - ``_NAO_ENVIADO`` (valor por omissao de cada parametro): o campo nao
+      foi enviado pelo chamador; nao se altera.
+    - ``None`` passado explicitamente: limpa o override desse campo
+      (define NULL; para ``activa`` nao se aplica, nao e nullable).
+    - A versao so incrementa quando existe uma alteracao efetiva
+      (criacao inicial começa em 0).
+    - A alteracao e a auditoria ocorrem na mesma sessao/transacao; o
+      chamador e responsavel pelo commit. Se a auditoria falhar, a sessao
+      faz rollback e nada fica persistido.
+    - Antes de qualquer escrita de TaskConfig, a funcao executa um UPDATE
+      condicional atomico no SQLite (``WHERE versao = :versao_lida``),
+      que impede lost updates entre sessoes concorrentes. A sessao deve
+      estar sem transacao SQLite previa; caso contrario, a funcao levanta
+      RuntimeError. O chamador deve executar sessao.rollback() quando a
+      funcao levanta excecao.
+    - Devolve (config, alterado). alterado e True apenas se houve mudanca
+      (criacao ou atualizacao efetiva).
+    """
+    momento = agora or _agora_actual()
+
+    # Validar task_id contra o registry antes de qualquer escrita. Tarefas
+    # inexistentes sao rejeitadas antes de criar registos em task_queue,
+    # task_config ou task_queue_audit.
+    try:
+        obter_task(task_id)
+    except ErroRegisto:
+        raise
+
+    # configurar_config() exige uma sessao sem transacao SQLite previa.
+    # in_transaction == True nao garante bloqueio de escrita (pode ser uma
+    # transacao de leitura iniciada com BEGIN seguido de SELECT), pelo que a
+    # operacao e rejeitada com excecao clara para evitar lost updates.
+    # O isolamento de escrita e garantido por um UPDATE condicional
+    # (versao = versao_lida) abaixo, que e atomico no SQLite e impede lost
+    # updates entre sessoes concorrentes.
+    dbapi_conn = sessao.connection()._dbapi_connection
+    if dbapi_conn.in_transaction:
+        raise RuntimeError(
+            'configurar_config() requer uma sessao sem transacao SQLite '
+            'previa. A sessao atual ja tem uma transacao ativa, pelo que nao '
+            'e possivel garantir o isolamento da escrita.')
+
+    # Desactivar o autoflush do SQLAlchemy para evitar que o ORM escreva
+    # alteracoes na BD antes do UPDATE condicional atomico, o que contornaria
+    # a protecao WHERE versao = :versao_lida.
+    autoflush_estado = sessao.autoflush
+    sessao.autoflush = False
+    try:
+        # Ler a configuracao para aplicar alteracoes em memoria.
+        config = sessao.get(TaskConfig, task_id)
+        if config is None:
+            config = TaskConfig(
+                task_id=task_id,
+                agendamento=None,
+                activa=True,
+                timeout_s=None,
+                tentativas_max=None,
+                atualizado_em=momento,
+                versao=0,
+            )
+            sessao.add(config)
+            sessao.flush()
+            criado = True
+        else:
+            criado = False
+
+        # Versao lida e valores anteriores (para auditoria).
+        if criado:
+            versao_lida = 0
+            anterior = {
+                'agendamento': None,
+                'activa': True,
+                'timeout_s': None,
+                'tentativas_max': None,
+            }
+        else:
+            versao_lida = config.versao
+            anterior = {
+                'agendamento': config.agendamento,
+                'activa': config.activa,
+                'timeout_s': config.timeout_s,
+                'tentativas_max': config.tentativas_max,
+            }
+
+        alterado = criado
+        valores_novos = {}
+
+        def _aplicar(nome, valor_recebido, valor_atual):
+            nonlocal alterado
+            if valor_recebido is _NAO_ENVIADO:
+                return  # campo nao enviado: nao alterar
+            if valor_recebido == valor_atual:
+                return  # valor igual: nao e alteracao efetiva
+            setattr(config, nome, valor_recebido)
+            alterado = True
+            valores_novos[nome] = {'antes': anterior[nome],
+                                   'depois': valor_recebido}
+
+        _aplicar('agendamento', agendamento, anterior['agendamento'])
+        _aplicar('activa', activa, anterior['activa'])
+        _aplicar('timeout_s', timeout_s, anterior['timeout_s'])
+        _aplicar('tentativas_max', tentativas_max,
+                 anterior['tentativas_max'])
+
+        if not criado and not alterado:
+            return config, False
+
+        # Actualizacao efetiva: usar UPDATE condicional atomico no SQLite.
+        # Apenas escreve se a versao na BD ainda corresponder à lida.
+        # Se outra transacao alterou entre tempo, o rowcount e 0 e rejeitamos
+        # para evitar lost update.
+        if not criado:
+            resultado = sessao.execute(
+                text(
+                    'UPDATE task_config SET '
+                    'versao = versao + 1, '
+                    'agendamento = :agendamento, '
+                    'activa = :activa, '
+                    'timeout_s = :timeout_s, '
+                    'tentativas_max = :tentativas_max, '
+                    'atualizado_em = :atualizado_em '
+                    'WHERE task_id = :task_id AND versao = :versao_lida'),
+                {
+                    'task_id': task_id,
+                    'agendamento': config.agendamento,
+                    'activa': config.activa,
+                    'timeout_s': config.timeout_s,
+                    'tentativas_max': config.tentativas_max,
+                    'atualizado_em': momento,
+                    'versao_lida': versao_lida,
+                })
+            if resultado.rowcount == 0:
+                sessao.rollback()
+                raise ValueError(
+                    f'Conflito de concorrencia em task_config para '
+                    f'{task_id!r}: versao lida={versao_lida} nao corresponde '
+                    f'à versao atual na BD (alterada por outra transacao).')
+            config.versao = versao_lida + 1
+            # Expire a instancia ORM para descartar alteracoes pendentes e
+            # evitar que o flush final reescreva campos sem a condicao
+            # WHERE versao = :versao_lida, contornando a protecao contra
+            # lost updates.
+            sessao.expire(config)
+
+        # Garantir registo em task_queue (necessario para FK da auditoria).
+        _garante_registro_task_queue(sessao, task_id)
+
+        # Auditoria na mesma sessao (antes do flush do chamador).
+        import json
+        sessao.add(
+            TaskQueueAudit(
+                task_id=task_id,
+                acao='reconfigurar',
+                estado_anterior=('criado' if criado else 'actualizado'),
+                estado_novo=f'versao={config.versao}',
+                ocorrido_em=momento,
+                responsavel=responsavel,
+                origem=origem,
+                motivo=motivo,
+                resultado='sucesso',
+                detalhes=json.dumps(
+                    {
+                        'criado': criado,
+                        'versao': config.versao,
+                        'alteracoes': valores_novos,
+                    },
+                    ensure_ascii=False,
+                ),
+            )
+        )
+    finally:
+        sessao.autoflush = autoflush_estado
+
+    sessao.flush()
+    return config, True
+
 
 
 def registar_heartbeat(sessao: Session, worker_id: str,
