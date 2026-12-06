@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block titulo %}Detalhe — {{ registo.task_id }}{% endblock %}
+
+{% block conteudo %}
+<div class="pagina-admin">
+    <div class="pagina-cabecalho">
+        <h1>📋 {{ registo.task_id }}</h1>
+        <p class="subtitulo">Detalhe e gestão de autorização da tarefa agendada</p>
+    </div>
+
+    <div class="cartao definicoes-secao">
+        <div class="secao-cabecalho">
+            <div class="secao-titulo">
+                <span class="secao-icone">📄</span>
+                <div>
+                    <h2>Estado da tarefa</h2>
+                    <p class="secao-descricao">Informação de consulta da fila de tarefas.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="secao-corpo">
+            <table class="admin-tabela">
+                <tbody>
+                    <tr><th>Tarefa</th><td>{{ registo.task_id }}</td></tr>
+                    <tr><th>Categoria</th><td>{{ categoria }}{% if eh_sistema %} <span class="nota-sistema">(a autorização individual não controla a execução desta tarefa)</span>{% endif %}</td></tr>
+                    <tr><th>Autorização</th><td>{{ registo.autorizacao }}</td></tr>
+                    <tr><th>Estado operacional</th><td>{{ registo.estado_operacional }}</td></tr>
+                    <tr><th>Criado em</th><td>{{ registo.criado_em.strftime('%d/%m/%Y %H:%M:%S') if registo.criado_em else '—' }}</td></tr>
+                    <tr><th>Actualizado em</th><td>{{ registo.atualizado_em.strftime('%d/%m/%Y %H:%M:%S') if registo.atualizado_em else '—' }}</td></tr>
+                </tbody>
+            </table>
+
+            {% if eh_sistema %}
+            <div class="alerta alerta-info">
+                <p>A autorização individual não controla a execução desta tarefa</p>
+            </div>
+            {% elif categoria != 'Não registada no código atual' %}
+            <div class="secao-acoes">
+                <h3>Alterar autorização</h3>
+                {% if registo.autorizacao == 'bloqueada' %}
+                <form method="POST" action="{{ url_for('tarefas_agendadas.autorizar', task_id=registo.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende autorizar esta tarefa?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
+                    <input type="text" name="motivo" id="motivo" required>
+                    <button type="submit" class="btn">Autorizar</button>
+                </form>
+                {% elif registo.autorizacao == 'autorizada' %}
+                <form method="POST" action="{{ url_for('tarefas_agendadas.suspender', task_id=registo.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende suspender esta tarefa?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
+                    <input type="text" name="motivo" id="motivo" required>
+                    <button type="submit" class="btn">Suspender</button>
+                </form>
+                <form method="POST" action="{{ url_for('tarefas_agendadas.bloquear', task_id=registo.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende bloquear esta tarefa?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
+                    <input type="text" name="motivo" id="motivo" required>
+                    <button type="submit" class="btn">Bloquear</button>
+                </form>
+                {% elif registo.autorizacao == 'suspensa' %}
+                <form method="POST" action="{{ url_for('tarefas_agendadas.autorizar', task_id=registo.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende autorizar esta tarefa?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
+                    <input type="text" name="motivo" id="motivo" required>
+                    <button type="submit" class="btn">Autorizar</button>
+                </form>
+                <form method="POST" action="{{ url_for('tarefas_agendadas.bloquear', task_id=registo.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende bloquear esta tarefa?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
+                    <input type="text" name="motivo" id="motivo" required>
+                    <button type="submit" class="btn">Bloquear</button>
+                </form>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            <a href="{{ url_for('tarefas_agendadas.listar') }}" class="btn btn-secundario">Voltar à listagem</a>
+        </div>
+    </div>
+
+    {# ── Histórico de auditoria ─────────────────────────────────── #}
+    <div class="cartao definicoes-secao">
+        <div class="secao-cabecalho">
+            <div class="secao-titulo">
+                <span class="secao-icone">📜</span>
+                <div>
+                    <h2>Histórico de auditoria</h2>
+                    <p class="secao-descricao">Registos de alterações da fila de tarefas (somente leitura).</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="secao-corpo">
+            {% if auditoria %}
+            <table class="admin-tabela">
+                <thead>
+                    <tr>
+                        <th>Data/hora</th>
+                        <th>Ação</th>
+                        <th>Estado anterior</th>
+                        <th>Estado novo</th>
+                        <th>Responsável</th>
+                        <th>Origem</th>
+                        <th>Motivo</th>
+                        <th>Resultado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for a in auditoria %}
+                    <tr>
+                        <td>{{ a.ocorrido_em.strftime('%d/%m/%Y %H:%M:%S') if a.ocorrido_em else '—' }}</td>
+                        <td>{{ a.acao }}</td>
+                        <td>{{ a.estado_anterior or '—' }}</td>
+                        <td>{{ a.estado_novo or '—' }}</td>
+                        <td>{{ a.responsavel or '—' }}</td>
+                        <td>{{ a.origem }}</td>
+                        <td>{{ a.motivo or '—' }}</td>
+                        <td>{{ a.resultado }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p>Não existem registos de auditoria para esta tarefa.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

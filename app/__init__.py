@@ -74,6 +74,9 @@ def create_app(config_name='default'):
     from app.admin import admin as admin_bp
     app.register_blueprint(admin_bp, url_prefix='/admin')
 
+    from app.admin.tarefas_agendadas import tarefas_agendadas as tarefas_agendadas_bp
+    app.register_blueprint(tarefas_agendadas_bp)
+
     from app.tarefas import tarefas as tarefas_bp
     app.register_blueprint(tarefas_bp, url_prefix='/tarefas')
 

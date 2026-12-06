@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block titulo %}Tarefas Agendadas{% endblock %}
+
+{% block conteudo %}
+<div class="pagina-admin">
+    <div class="pagina-cabecalho">
+        <h1>📋 Tarefas Agendadas</h1>
+        <p class="subtitulo">Consulta e gestão de autorizações da fila de tarefas do worker (TaskQueue)</p>
+    </div>
+
+    <div class="cartao definicoes-secao">
+        <div class="secao-cabecalho">
+            <div class="secao-titulo">
+                <span class="secao-icone">📋</span>
+                <div>
+                    <h2>Fila de tarefas agendadas</h2>
+                    <p class="secao-descricao">Estado de autorização e operacional de cada tarefa registada na TaskQueue.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="secao-corpo">
+            {% if itens %}
+            <table class="admin-tabela">
+                <thead>
+                    <tr>
+                        <th>Tarefa</th>
+                        <th>Categoria</th>
+                        <th>Autorização</th>
+                        <th>Estado operacional</th>
+                        <th>Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in itens %}
+                    <tr>
+                        <td>{{ item.task_id }}</td>
+                        <td>{{ item.categoria }}{% if item.eh_sistema %} <span class="nota-sistema">A autorização individual não controla a execução desta tarefa</span>{% endif %}</td>
+                        <td>{{ item.autorizacao }}</td>
+                        <td>{{ item.estado_operacional }}</td>
+                        <td>
+                            <a href="{{ url_for('tarefas_agendadas.detalhe', task_id=item.task_id) }}" class="btn btn-secundario">Ver detalhe</a>
+                            {% if not item.eh_sistema and item.categoria != 'Não registada no código atual' %}
+                            {% if item.autorizacao == 'bloqueada' %}
+                            <form method="POST" action="{{ url_for('tarefas_agendadas.autorizar', task_id=item.task_id) }}" style="display:inline;" onsubmit="return confirm('Tem a certeza que pretende autorizar esta tarefa?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="text" name="motivo" placeholder="Motivo" required>
+                                <button type="submit" class="btn btn-pequeno">Autorizar</button>
+                            </form>
+                            {% elif item.autorizacao == 'autorizada' %}
+                            <form method="POST" action="{{ url_for('tarefas_agendadas.suspender', task_id=item.task_id) }}" style="display:inline;" onsubmit="return confirm('Tem a certeza que pretende suspender esta tarefa?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="text" name="motivo" placeholder="Motivo" required>
+                                <button type="submit" class="btn btn-pequeno">Suspender</button>
+                            </form>
+                            <form method="POST" action="{{ url_for('tarefas_agendadas.bloquear', task_id=item.task_id) }}" style="display:inline;" onsubmit="return confirm('Tem a certeza que pretende bloquear esta tarefa?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="text" name="motivo" placeholder="Motivo" required>
+                                <button type="submit" class="btn btn-pequeno">Bloquear</button>
+                            </form>
+                            {% elif item.autorizacao == 'suspensa' %}
+                            <form method="POST" action="{{ url_for('tarefas_agendadas.autorizar', task_id=item.task_id) }}" style="display:inline;" onsubmit="return confirm('Tem a certeza que pretende autorizar esta tarefa?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="text" name="motivo" placeholder="Motivo" required>
+                                <button type="submit" class="btn btn-pequeno">Autorizar</button>
+                            </form>
+                            <form method="POST" action="{{ url_for('tarefas_agendadas.bloquear', task_id=item.task_id) }}" style="display:inline;" onsubmit="return confirm('Tem a certeza que pretende bloquear esta tarefa?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="text" name="motivo" placeholder="Motivo" required>
+                                <button type="submit" class="btn btn-pequeno">Bloquear</button>
+                            </form>
+                            {% endif %}
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p>Não existem registos na fila de tarefas.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
