@@ -24,7 +24,7 @@
                 <tbody>
                     <tr><th>Tarefa</th><td>{{ registo.task_id }}</td></tr>
                     <tr><th>Categoria</th><td>{{ categoria }}{% if eh_sistema %} <span class="nota-sistema">(a autorização individual não controla a execução desta tarefa)</span>{% endif %}</td></tr>
-                    <tr><th>Autorização</th><td>{{ registo.autorizacao }}</td></tr>
+                    <tr><th>Autorização</th><td><span class="estado-{{ registo.autorizacao }}">{{ registo.autorizacao }}</span></td></tr>
                     <tr><th>Estado operacional</th><td>{{ registo.estado_operacional }}</td></tr>
                     <tr><th>Criado em</th><td>{{ registo.criado_em.strftime('%d/%m/%Y %H:%M:%S') if registo.criado_em else '—' }}</td></tr>
                     <tr><th>Actualizado em</th><td>{{ registo.atualizado_em.strftime('%d/%m/%Y %H:%M:%S') if registo.atualizado_em else '—' }}</td></tr>
@@ -41,34 +41,44 @@
                 {% if registo.autorizacao == 'bloqueada' %}
                 <form method="POST" action="{{ url_for('tarefas_agendadas.autorizar', task_id=registo.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende autorizar esta tarefa?');">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
-                    <input type="text" name="motivo" id="motivo" required>
+                    <div class="campo tarefas-campo">
+                        <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
+                        <input type="text" name="motivo" id="motivo" class="input" required>
+                    </div>
                     <button type="submit" class="btn">Autorizar</button>
                 </form>
                 {% elif registo.autorizacao == 'autorizada' %}
                 <form method="POST" action="{{ url_for('tarefas_agendadas.suspender', task_id=registo.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende suspender esta tarefa?');">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
-                    <input type="text" name="motivo" id="motivo" required>
+                    <div class="campo tarefas-campo">
+                        <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
+                        <input type="text" name="motivo" id="motivo" class="input" required>
+                    </div>
                     <button type="submit" class="btn">Suspender</button>
                 </form>
                 <form method="POST" action="{{ url_for('tarefas_agendadas.bloquear', task_id=registo.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende bloquear esta tarefa?');">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
-                    <input type="text" name="motivo" id="motivo" required>
+                    <div class="campo tarefas-campo">
+                        <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
+                        <input type="text" name="motivo" id="motivo" class="input" required>
+                    </div>
                     <button type="submit" class="btn">Bloquear</button>
                 </form>
                 {% elif registo.autorizacao == 'suspensa' %}
                 <form method="POST" action="{{ url_for('tarefas_agendadas.autorizar', task_id=registo.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende autorizar esta tarefa?');">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
-                    <input type="text" name="motivo" id="motivo" required>
+                    <div class="campo tarefas-campo">
+                        <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
+                        <input type="text" name="motivo" id="motivo" class="input" required>
+                    </div>
                     <button type="submit" class="btn">Autorizar</button>
                 </form>
                 <form method="POST" action="{{ url_for('tarefas_agendadas.bloquear', task_id=registo.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende bloquear esta tarefa?');">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
-                    <input type="text" name="motivo" id="motivo" required>
+                    <div class="campo tarefas-campo">
+                        <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
+                        <input type="text" name="motivo" id="motivo" class="input" required>
+                    </div>
                     <button type="submit" class="btn">Bloquear</button>
                 </form>
                 {% endif %}

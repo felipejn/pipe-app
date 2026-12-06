@@ -19,7 +19,7 @@
             </div>
         </div>
 
-        <div class="secao-corpo">
+        <div class="secao-corpo tarefas-tabela-wrapper">
             {% if itens %}
             <table class="admin-tabela">
                 <thead>
@@ -36,38 +36,48 @@
                     <tr>
                         <td>{{ item.task_id }}</td>
                         <td>{{ item.categoria }}{% if item.eh_sistema %} <span class="nota-sistema">A autorização individual não controla a execução desta tarefa</span>{% endif %}</td>
-                        <td>{{ item.autorizacao }}</td>
+                        <td><span class="estado-{{ item.autorizacao }}">{{ item.autorizacao }}</span></td>
                         <td>{{ item.estado_operacional }}</td>
-                        <td>
+                        <td class="tarefas-acoes-celula">
                             <a href="{{ url_for('tarefas_agendadas.detalhe', task_id=item.task_id) }}" class="btn btn-secundario">Ver detalhe</a>
                             {% if not item.eh_sistema and item.categoria != 'Não registada no código atual' %}
                             {% if item.autorizacao == 'bloqueada' %}
-                            <form method="POST" action="{{ url_for('tarefas_agendadas.autorizar', task_id=item.task_id) }}" style="display:inline;" onsubmit="return confirm('Tem a certeza que pretende autorizar esta tarefa?');">
+                            <form method="POST" action="{{ url_for('tarefas_agendadas.autorizar', task_id=item.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende autorizar esta tarefa?');">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <input type="text" name="motivo" placeholder="Motivo" required>
-                                <button type="submit" class="btn btn-pequeno">Autorizar</button>
+                                <div class="tarefas-campo-motivo">
+                                    <input type="text" name="motivo" placeholder="Motivo" class="input" required>
+                                    <button type="submit" class="btn btn-pequeno btn-pequeno-primario">Autorizar</button>
+                                </div>
                             </form>
                             {% elif item.autorizacao == 'autorizada' %}
-                            <form method="POST" action="{{ url_for('tarefas_agendadas.suspender', task_id=item.task_id) }}" style="display:inline;" onsubmit="return confirm('Tem a certeza que pretende suspender esta tarefa?');">
+                            <form method="POST" action="{{ url_for('tarefas_agendadas.suspender', task_id=item.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende suspender esta tarefa?');">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <input type="text" name="motivo" placeholder="Motivo" required>
-                                <button type="submit" class="btn btn-pequeno">Suspender</button>
+                                <div class="tarefas-campo-motivo">
+                                    <input type="text" name="motivo" placeholder="Motivo" class="input" required>
+                                    <button type="submit" class="btn btn-pequeno btn-pequeno-primario">Suspender</button>
+                                </div>
                             </form>
-                            <form method="POST" action="{{ url_for('tarefas_agendadas.bloquear', task_id=item.task_id) }}" style="display:inline;" onsubmit="return confirm('Tem a certeza que pretende bloquear esta tarefa?');">
+                            <form method="POST" action="{{ url_for('tarefas_agendadas.bloquear', task_id=item.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende bloquear esta tarefa?');">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <input type="text" name="motivo" placeholder="Motivo" required>
-                                <button type="submit" class="btn btn-pequeno">Bloquear</button>
+                                <div class="tarefas-campo-motivo">
+                                    <input type="text" name="motivo" placeholder="Motivo" class="input" required>
+                                    <button type="submit" class="btn btn-pequeno btn-pequeno-secundario">Bloquear</button>
+                                </div>
                             </form>
                             {% elif item.autorizacao == 'suspensa' %}
-                            <form method="POST" action="{{ url_for('tarefas_agendadas.autorizar', task_id=item.task_id) }}" style="display:inline;" onsubmit="return confirm('Tem a certeza que pretende autorizar esta tarefa?');">
+                            <form method="POST" action="{{ url_for('tarefas_agendadas.autorizar', task_id=item.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende autorizar esta tarefa?');">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <input type="text" name="motivo" placeholder="Motivo" required>
-                                <button type="submit" class="btn btn-pequeno">Autorizar</button>
+                                <div class="tarefas-campo-motivo">
+                                    <input type="text" name="motivo" placeholder="Motivo" class="input" required>
+                                    <button type="submit" class="btn btn-pequeno btn-pequeno-primario">Autorizar</button>
+                                </div>
                             </form>
-                            <form method="POST" action="{{ url_for('tarefas_agendadas.bloquear', task_id=item.task_id) }}" style="display:inline;" onsubmit="return confirm('Tem a certeza que pretende bloquear esta tarefa?');">
+                            <form method="POST" action="{{ url_for('tarefas_agendadas.bloquear', task_id=item.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende bloquear esta tarefa?');">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <input type="text" name="motivo" placeholder="Motivo" required>
-                                <button type="submit" class="btn btn-pequeno">Bloquear</button>
+                                <div class="tarefas-campo-motivo">
+                                    <input type="text" name="motivo" placeholder="Motivo" class="input" required>
+                                    <button type="submit" class="btn btn-pequeno btn-pequeno-secundario">Bloquear</button>
+                                </div>
                             </form>
                             {% endif %}
                             {% endif %}
