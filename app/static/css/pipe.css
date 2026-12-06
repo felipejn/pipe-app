@@ -2813,9 +2813,32 @@ input[type="date"] {
 }
 .guia-nota-aviso { border-left-color: #e9a23b; }
 
-/* ── Largura mínima da tabela TaskQueue em ecrãs pequenos ── */
+/* ── Tabela TaskQueue — distribuição de colunas ── */
 .tarefas-tabela-wrapper .admin-tabela {
-    min-width: 680px;
+    width: 100%;
+    table-layout: fixed;
+}
+
+.tarefas-tabela-wrapper .admin-tabela th:nth-child(1),
+.tarefas-tabela-wrapper .admin-tabela td:nth-child(1) {
+    width: 16%;
+}
+.tarefas-tabela-wrapper .admin-tabela th:nth-child(2),
+.tarefas-tabela-wrapper .admin-tabela td:nth-child(2) {
+    width: 26%;
+}
+.tarefas-tabela-wrapper .admin-tabela th:nth-child(3),
+.tarefas-tabela-wrapper .admin-tabela td:nth-child(3) {
+    width: 14%;
+}
+.tarefas-tabela-wrapper .admin-tabela th:nth-child(4),
+.tarefas-tabela-wrapper .admin-tabela td:nth-child(4) {
+    width: 20%;
+}
+.tarefas-tabela-wrapper .admin-tabela th:nth-child(5),
+.tarefas-tabela-wrapper .admin-tabela td:nth-child(5) {
+    width: 24%;
+    overflow: visible;
 }
 
 /* ═════════════════════════════════════════════════════════════════════════════
@@ -2833,16 +2856,18 @@ input[type="date"] {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    padding: 0.35rem 0.7rem;
+    padding: 0.45rem 0.9rem;
     border-radius: var(--raio-sm);
-    font-size: 0.8rem;
+    font-size: 0.85rem;
     font-weight: 600;
     cursor: pointer;
     border: 1px solid transparent;
     text-decoration: none;
     transition: all 0.15s;
     font-family: var(--fonte);
-    white-space: nowrap;
+    white-space: normal;
+    min-width: 75px;
+    justify-content: center;
 }
 .btn-pequeno-primario {
     background: var(--cor-primaria);
@@ -2853,12 +2878,12 @@ input[type="date"] {
 }
 .btn-pequeno-secundario {
     background: var(--cor-superficie-2);
-    color: var(--cor-texto-suave);
+    color: var(--cor-texto);
     border: 1px solid var(--cor-borda);
 }
 .btn-pequeno-secundario:hover {
-    color: var(--cor-texto);
-    border-color: var(--cor-borda-hover);
+    color: var(--cor-primaria);
+    border-color: var(--cor-primaria);
 }
 
 /* ── Secção de ações no detalhe ── */
@@ -2926,6 +2951,155 @@ input[type="date"] {
     gap: 0.4rem;
     flex-wrap: wrap;
     align-items: center;
+}
+
+/* ── Vista responsiva: cartões por tarefa (ecrãs estreitos) ── */
+@media (max-width: 640px) {
+    .tarefas-tabela-wrapper .admin-tabela,
+    .tarefas-tabela-wrapper .admin-tabela thead,
+    .tarefas-tabela-wrapper .admin-tabela tbody,
+    .tarefas-tabela-wrapper .admin-tabela tr,
+    .tarefas-tabela-wrapper .admin-tabela td,
+    .tarefas-tabela-wrapper .admin-tabela th {
+        display: block;
+        width: 100%;
+    }
+
+    .secao-corpo > .admin-tabela,
+    .secao-corpo > .admin-tabela thead,
+    .secao-corpo > .admin-tabela tbody,
+    .secao-corpo > .admin-tabela tr,
+    .secao-corpo > .admin-tabela td,
+    .secao-corpo > .admin-tabela th {
+        display: block;
+        width: 100%;
+    }
+
+    .secao-corpo > .admin-tabela thead tr {
+        position: absolute;
+        top: -9999px;
+        left: -9999px;
+    }
+
+    .secao-corpo > .admin-tabela tr {
+        margin-bottom: 1rem;
+        background: var(--cor-superficie-2);
+        border: 1px solid var(--cor-borda);
+        border-radius: var(--raio-sm);
+        padding: 1rem;
+    }
+
+    .secao-corpo > .admin-tabela td {
+        border: none;
+        position: relative;
+        padding-left: 45%;
+        text-align: left;
+        margin-bottom: 0.4rem;
+    }
+
+    .secao-corpo > .admin-tabela td:before {
+        content: attr(data-label);
+        position: absolute;
+        left: 6px;
+        width: 40%;
+        padding-right: 10px;
+        white-space: nowrap;
+        font-weight: 600;
+        color: var(--cor-texto-suave);
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    .secao-corpo > .admin-tabela td:last-child {
+        margin-bottom: 0;
+    }
+
+    .secao-corpo > .admin-tabela .tarefas-acoes-celula {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.5rem;
+    }
+
+    .secao-corpo > .admin-tabela .tarefas-campo-motivo {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .secao-corpo > .admin-tabela .tarefas-campo-motivo .input {
+        width: 100%;
+    }
+
+    .secao-corpo > .admin-tabela .tarefas-acoes-celula button {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .secao-acoes button.btn-pequeno {
+        width: 100%;
+        box-sizing: border-box;
+    }
+}
+
+    .tarefas-tabela-wrapper .admin-tabela thead tr {
+        position: absolute;
+        top: -9999px;
+        left: -9999px;
+    }
+
+    .tarefas-tabela-wrapper .admin-tabela tr {
+        margin-bottom: 1rem;
+        background: var(--cor-superficie-2);
+        border: 1px solid var(--cor-borda);
+        border-radius: var(--raio-sm);
+        padding: 1rem;
+    }
+
+    .tarefas-tabela-wrapper .admin-tabela td {
+        border: none;
+        position: relative;
+        padding-left: 45%;
+        text-align: left;
+        margin-bottom: 0.4rem;
+    }
+
+    .tarefas-tabela-wrapper .admin-tabela td:before {
+        content: attr(data-label);
+        position: absolute;
+        left: 6px;
+        width: 40%;
+        padding-right: 10px;
+        white-space: nowrap;
+        font-weight: 600;
+        color: var(--cor-texto-suave);
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    .tarefas-tabela-wrapper .admin-tabela td:last-child {
+        margin-bottom: 0;
+    }
+
+    .tarefas-tabela-wrapper .tarefas-acoes-celula {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.5rem;
+    }
+
+    .tarefas-tabela-wrapper .tarefas-acoes-celula .tarefas-campo-motivo {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .tarefas-tabela-wrapper .tarefas-acoes-celula .tarefas-campo-motivo .input {
+        width: 100%;
+    }
+
+    .tarefas-tabela-wrapper .tarefas-acoes-celula button {
+        width: 100%;
+        justify-content: center;
+    }
 }
 
 

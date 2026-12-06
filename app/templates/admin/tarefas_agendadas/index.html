@@ -34,11 +34,11 @@
                 <tbody>
                     {% for item in itens %}
                     <tr>
-                        <td>{{ item.task_id }}</td>
-                        <td>{{ item.categoria }}{% if item.eh_sistema %} <span class="nota-sistema">A autorização individual não controla a execução desta tarefa</span>{% endif %}</td>
-                        <td><span class="estado-{{ item.autorizacao }}">{{ item.autorizacao }}</span></td>
-                        <td>{{ item.estado_operacional }}</td>
-                        <td class="tarefas-acoes-celula">
+                        <td data-label="Tarefa">{{ item.task_id }}</td>
+                        <td data-label="Categoria">{{ item.categoria }}{% if item.eh_sistema %} <span class="nota-sistema">A autorização individual não controla a execução desta tarefa</span>{% endif %}</td>
+                        <td data-label="Autorização"><span class="estado-{{ item.autorizacao }}">{{ item.autorizacao }}</span></td>
+                        <td data-label="Estado operacional">{{ item.estado_operacional }}</td>
+                        <td data-label="Ações" class="tarefas-acoes-celula">
                             <a href="{{ url_for('tarefas_agendadas.detalhe', task_id=item.task_id) }}" class="btn btn-secundario">Ver detalhe</a>
                             {% if not item.eh_sistema and item.categoria != 'Não registada no código atual' %}
                             {% if item.autorizacao == 'bloqueada' %}
