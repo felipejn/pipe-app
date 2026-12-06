@@ -2947,10 +2947,27 @@ input[type="date"] {
 
 /* ── Célula de ações ── */
 .tarefas-acoes-celula {
-    display: flex;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-    align-items: center;
+    vertical-align: top;
+}
+.tarefas-acoes-celula > a,
+.tarefas-acoes-celula > form {
+    display: block;
+    width: 100%;
+    margin: 0 0 0.5rem;
+}
+.tarefas-acoes-celula > a {
+    width: fit-content;
+    max-width: 100%;
+}
+.tarefas-acoes-celula form .tarefas-campo-motivo {
+    align-items: stretch;
+}
+.tarefas-acoes-celula .btn {
+    max-width: 100%;
+}
+.nota-sistema {
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 /* ── Vista responsiva: cartões por tarefa (ecrãs estreitos) ── */
@@ -2964,82 +2981,6 @@ input[type="date"] {
         display: block;
         width: 100%;
     }
-
-    .secao-corpo > .admin-tabela,
-    .secao-corpo > .admin-tabela thead,
-    .secao-corpo > .admin-tabela tbody,
-    .secao-corpo > .admin-tabela tr,
-    .secao-corpo > .admin-tabela td,
-    .secao-corpo > .admin-tabela th {
-        display: block;
-        width: 100%;
-    }
-
-    .secao-corpo > .admin-tabela thead tr {
-        position: absolute;
-        top: -9999px;
-        left: -9999px;
-    }
-
-    .secao-corpo > .admin-tabela tr {
-        margin-bottom: 1rem;
-        background: var(--cor-superficie-2);
-        border: 1px solid var(--cor-borda);
-        border-radius: var(--raio-sm);
-        padding: 1rem;
-    }
-
-    .secao-corpo > .admin-tabela td {
-        border: none;
-        position: relative;
-        padding-left: 45%;
-        text-align: left;
-        margin-bottom: 0.4rem;
-    }
-
-    .secao-corpo > .admin-tabela td:before {
-        content: attr(data-label);
-        position: absolute;
-        left: 6px;
-        width: 40%;
-        padding-right: 10px;
-        white-space: nowrap;
-        font-weight: 600;
-        color: var(--cor-texto-suave);
-        font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-    }
-
-    .secao-corpo > .admin-tabela td:last-child {
-        margin-bottom: 0;
-    }
-
-    .secao-corpo > .admin-tabela .tarefas-acoes-celula {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 0.5rem;
-    }
-
-    .secao-corpo > .admin-tabela .tarefas-campo-motivo {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .secao-corpo > .admin-tabela .tarefas-campo-motivo .input {
-        width: 100%;
-    }
-
-    .secao-corpo > .admin-tabela .tarefas-acoes-celula button {
-        width: 100%;
-        justify-content: center;
-    }
-
-    .secao-acoes button.btn-pequeno {
-        width: 100%;
-        box-sizing: border-box;
-    }
-}
 
     .tarefas-tabela-wrapper .admin-tabela thead tr {
         position: absolute;
@@ -3081,25 +3022,28 @@ input[type="date"] {
         margin-bottom: 0;
     }
 
-    .tarefas-tabela-wrapper .tarefas-acoes-celula {
+    .tarefas-tabela-wrapper .admin-tabela .tarefas-acoes-celula {
         flex-direction: column;
         align-items: stretch;
         gap: 0.5rem;
     }
 
-    .tarefas-tabela-wrapper .tarefas-acoes-celula .tarefas-campo-motivo {
+    .tarefas-tabela-wrapper .admin-tabela .tarefas-campo-motivo {
         flex-direction: column;
         align-items: stretch;
     }
 
-    .tarefas-tabela-wrapper .tarefas-acoes-celula .tarefas-campo-motivo .input {
+    .tarefas-tabela-wrapper .admin-tabela .tarefas-campo-motivo .input {
         width: 100%;
     }
 
-    .tarefas-tabela-wrapper .tarefas-acoes-celula button {
+    .tarefas-tabela-wrapper .admin-tabela .tarefas-acoes-celula button {
         width: 100%;
         justify-content: center;
     }
+
+    .secao-acoes button.btn-pequeno {
+        width: 100%;
+        box-sizing: border-box;
+    }
 }
-
-

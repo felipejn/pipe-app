@@ -1,4 +1,10 @@
-# PIPE — Estado Actual do Projecto — v1.8.50
+# PIPE — Estado Actual do Projecto — v1.8.55
+
+## Versão v1.8.55 — 2026-12-06
+
+- Corrigida a sobreposição de controlos na listagem de Tarefas Agendadas: a célula de acções mantém o comportamento de tabela, formulários e ligações ficam empilhados e textos longos podem quebrar linha. Removidas regras responsivas duplicadas e fora do respectivo `@media`.
+- Validação: `tests/test_tarefas_agendadas.py` — 22 passaram; `git diff --check` limpo. Avisos de depreciação existentes e cache do pytest sem permissões de escrita.
+- Sem alterações de lógica, BD ou dependências. No home server, executar `git pull` e `docker compose up -d --build pipe`; depois confirmar com `docker compose ps` e consultar os logs de `pipe`. A aplicação corre no contentor, pelo que a reconstrução é necessária para incluir o CSS actualizado.
 
 ## Versão v1.8.50 — 2026-12-02
 

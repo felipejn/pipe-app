@@ -6,6 +6,21 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+## [v1.8.55] — 2026-12-06
+Corrige sobreposição dos controlos na listagem de Tarefas Agendadas.
+
+**Corrigido**
+- A célula de acções da TaskQueue deixa de usar `flex` no elemento `<td>`; ligações e formulários são apresentados em sequência e os textos longos podem quebrar linha.
+- Removidas regras responsivas duplicadas e fora do respectivo `@media`.
+
+**Validação**
+- `tests/test_tarefas_agendadas.py`: 22 passaram. `git diff --check` limpo. Avisos de depreciação existentes; o pytest não conseguiu escrever na cache local.
+
+**Notas de deploy**
+- Sem alterações de BD ou dependências. No home server, executar `git pull` e `docker compose up -d --build pipe`; confirmar com `docker compose ps` e consultar os logs de `pipe`.
+
+---
+
 ## [v1.8.54] — 2026-12-02
 Concluída a Etapa B do plano de ativação: backup automático ativado e validado no home server.
 
