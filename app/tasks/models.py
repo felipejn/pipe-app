@@ -16,6 +16,8 @@ Decisões de desenho (Etapa 1 aprovada):
   horários de negócio usam Europe/Lisbon na camada de agendamento.
 - Nunca cria esquemas em `instance/` nos testes: `TestingConfig` usa memória.
 """
+
+from __future__ import annotations
 import os
 from datetime import date, datetime, timedelta, timezone
 

@@ -1,6 +1,6 @@
 services:
   pipe:
-    image: pipe:latest
+    image: pipe:web
     build:
       context: .
       dockerfile: Dockerfile
@@ -33,7 +33,7 @@ services:
         max-file: "3"
 
   pipe-worker:
-    image: pipe:latest
+    image: pipe:worker
     container_name: pipe-worker
     restart: unless-stopped
     init: true
