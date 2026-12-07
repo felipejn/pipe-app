@@ -938,3 +938,147 @@ def test_configurar_config_rollback_integral_quando_auditoria_falha(sessao):
     assert sessao.get(models.TaskQueue, 't_rollback_bloqueio') is None
     assert sessao.query(models.TaskQueueAudit).filter_by(
         task_id='t_rollback_bloqueio').count() == 0
+
+
+# ── 10. task_config: versao_esperada (concorrencia otimista) ─────────────────
+
+def test_configurar_config_versao_esperada_correta(sessao):
+    """Actualizacao com a versao esperada correcta persiste e incrementa."""
+    _registar_tarefa_valida('t_ve_ok')
+    models.configurar_config(
+        sessao, task_id='t_ve_ok', activa=True, responsavel='admin',
+        origem='web', motivo='criar')
+    sessao.commit()
+    v = sessao.get(models.TaskConfig, 't_ve_ok').versao
+
+    config, alterado = models.configurar_config(
+        sessao, task_id='t_ve_ok', activa=False, versao_esperada=v,
+        responsavel='admin', origem='web', motivo='desativar')
+    sessao.commit()
+
+    assert alterado is True
+    assert config.versao == v + 1
+    assert sessao.get(models.TaskConfig, 't_ve_ok').activa is False
+
+
+def test_configurar_config_versao_esperada_desatualizada(sessao):
+    """Versao desatualizada: ValueError, sem alterar config nem auditoria."""
+    _registar_tarefa_valida('t_ve_stale')
+    models.configurar_config(
+        sessao, task_id='t_ve_stale', activa=True, responsavel='admin',
+        origem='web', motivo='criar')
+    sessao.commit()
+    v = sessao.get(models.TaskConfig, 't_ve_stale').versao
+
+    with pytest.raises(ValueError, match='Conflito de concorrencia'):
+        models.configurar_config(
+            sessao, task_id='t_ve_stale', activa=False,
+            versao_esperada=v + 5, responsavel='admin', origem='web',
+            motivo='x')
+    sessao.rollback()
+
+    assert sessao.get(models.TaskConfig, 't_ve_stale').activa is True
+    assert sessao.get(models.TaskConfig, 't_ve_stale').versao == v
+    auditorias = sessao.query(models.TaskQueueAudit).filter_by(
+        task_id='t_ve_stale', acao='reconfigurar').all()
+    assert len(auditorias) == 1  # apenas a criacao
+
+
+def test_configurar_config_criacao_versao_esperada_zero(sessao):
+    """Criacao com versao_esperada=0 (linha ausente) cria versao 0."""
+    _registar_tarefa_valida('t_ve_cria')
+    config, alterado = models.configurar_config(
+        sessao, task_id='t_ve_cria', activa=True, versao_esperada=0,
+        responsavel='admin', origem='web', motivo='criar')
+    sessao.commit()
+
+    assert alterado is True
+    assert config.versao == 0
+    assert sessao.get(models.TaskConfig, 't_ve_cria') is not None
+
+
+def test_configurar_config_criacao_versao_esperada_nao_zero(sessao):
+    """Criacao com versao_esperada != 0 e rejeitada (linha ausente)."""
+    _registar_tarefa_valida('t_ve_cria_nz')
+    with pytest.raises(ValueError, match='Conflito de concorrencia'):
+        models.configurar_config(
+            sessao, task_id='t_ve_cria_nz', activa=True,
+            versao_esperada=3, responsavel='admin', origem='web', motivo='x')
+    sessao.rollback()
+    assert sessao.get(models.TaskConfig, 't_ve_cria_nz') is None
+
+
+def test_configurar_config_criacao_concorrente_colisao_pk(sessao):
+    """Colisao de PK na criacao e tratada como conflito (sem auditoria)."""
+    _registar_tarefa_valida('t_ve_concorrente')
+    original_flush = sessao.flush
+
+    def flush_colisao():
+        raise IntegrityError(
+            'stmt', 'params',
+            Exception('UNIQUE constraint failed: task_config.task_id'))
+
+    sessao.flush = flush_colisao
+    try:
+        with pytest.raises(ValueError, match='criada por outra'):
+            models.configurar_config(
+                sessao, task_id='t_ve_concorrente', activa=True,
+                versao_esperada=0, responsavel='admin', origem='web',
+                motivo='x')
+    finally:
+        sessao.flush = original_flush
+        sessao.rollback()
+
+    assert sessao.get(models.TaskConfig, 't_ve_concorrente') is None
+    auditorias = sessao.query(models.TaskQueueAudit).filter_by(
+        task_id='t_ve_concorrente').all()
+    assert len(auditorias) == 0
+
+
+def test_configurar_config_integridade_outra_repropaga(sessao):
+    """Erros de integridade nao-PK nao sao convertidos em conflito."""
+    _registar_tarefa_valida('t_ve_integridade')
+    original_flush = sessao.flush
+
+    def flush_erro():
+        raise IntegrityError(
+            'stmt', 'params', Exception('CHECK constraint failed: outra'))
+
+    sessao.flush = flush_erro
+    try:
+        with pytest.raises(IntegrityError):
+            models.configurar_config(
+                sessao, task_id='t_ve_integridade', activa=True,
+                versao_esperada=0, responsavel='admin', origem='web',
+                motivo='x')
+    finally:
+        sessao.flush = original_flush
+        sessao.rollback()
+
+
+@pytest.mark.parametrize('valor', [-1, 1.5, '1', True])
+def test_configurar_config_versao_esperada_invalida(sessao, valor):
+    """versao_esperada tem de ser inteiro nao negativo (bool rejeitado).
+
+    A validacao ocorre antes de qualquer acesso ao registry/BD.
+    """
+    with pytest.raises(ValueError, match='inteiro nao negativo'):
+        models.configurar_config(
+            sessao, task_id='t_ve_invalida', activa=True,
+            versao_esperada=valor)
+
+
+def test_configurar_config_sem_versao_esperada_compatibilidade(sessao):
+    """Chamadas antigas (sem versao_esperada) mantem o comportamento."""
+    _registar_tarefa_valida('t_compat')
+    c0, _ = models.configurar_config(
+        sessao, task_id='t_compat', activa=False, responsavel='admin',
+        origem='web', motivo='a')
+    sessao.commit()
+    v0 = c0.versao
+    c1, _ = models.configurar_config(
+        sessao, task_id='t_compat', activa=True, responsavel='admin',
+        origem='web', motivo='b')
+    sessao.commit()
+    assert v0 == 0
+    assert c1.versao == 1

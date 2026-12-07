@@ -88,6 +88,17 @@ def agora() -> datetime:
 _NAO_ENVIADO = object()
 
 
+def _eh_colisao_chave_task_config(erro: IntegrityError) -> bool:
+    """True apenas para colisao de chave primaria/unica em task_config.task_id.
+
+    Distingue a colisao de PK (criacao concorrente) de outros erros de
+    integridade, que nao devem ser convertidos em conflito de versao.
+    """
+    msg = str(erro).lower()
+    return 'task_config.task_id' in msg and (
+        'unique' in msg or 'primary key' in msg)
+
+
 def _garante_registro_task_queue(sessao: Session, task_id: str) -> TaskQueue:
     """Garante registo em task_queue (necessario para FK de task_queue_audit).
 
@@ -1000,6 +1011,7 @@ def configurar_config(
     activa: Any = _NAO_ENVIADO,
     timeout_s: Any = _NAO_ENVIADO,
     tentativas_max: Any = _NAO_ENVIADO,
+    versao_esperada: Any = _NAO_ENVIADO,
     agora: datetime = None,
     responsavel: str = None,
     origem: str = 'manual',
@@ -1026,8 +1038,26 @@ def configurar_config(
       funcao levanta excecao.
     - Devolve (config, alterado). alterado e True apenas se houve mudanca
       (criacao ou atualizacao efetiva).
+    - ``versao_esperada`` (opcional, default ``_NAO_ENVIADO``): controlo de
+      concorrencia otimista. Quando fornecido (inteiro >= 0), a escrita e
+      validada atomicamente contra essa versao:
+      * actualizacao: ``UPDATE ... WHERE versao = :versao_esperada``; se
+        ``rowcount == 0`` ha conflito e toda a transacao (config + auditoria)
+        e revertida;
+      * criacao (linha ausente): so e permitida ``versao_esperada == 0``; a
+        colisao de chave primaria (criacao concorrente) e tratada como conflito,
+        distinguindo-a de outros erros de integridade.
+      Quando omitido, mantem-se o comportamento anterior (versao lida da BD).
     """
     momento = agora or _agora_actual()
+
+    if versao_esperada is not _NAO_ENVIADO:
+        if (not isinstance(versao_esperada, int)
+                or isinstance(versao_esperada, bool)
+                or versao_esperada < 0):
+            raise ValueError(
+                'versao_esperada tem de ser um inteiro nao negativo '
+                f'(recebido: {versao_esperada!r}).')
 
     # Validar task_id contra o registry antes de qualquer escrita. Tarefas
     # inexistentes sao rejeitadas antes de criar registos em task_queue,
@@ -1060,6 +1090,12 @@ def configurar_config(
         # Ler a configuracao para aplicar alteracoes em memoria.
         config = sessao.get(TaskConfig, task_id)
         if config is None:
+            # Criacao: versao_esperada (quando fornecida) tem de ser 0.
+            if versao_esperada is not _NAO_ENVIADO and versao_esperada != 0:
+                raise ValueError(
+                    f'Conflito de concorrencia em task_config para {task_id!r}: '
+                    f'a configuracao nao existe mas foi esperada a versao '
+                    f'{versao_esperada}.')
             config = TaskConfig(
                 task_id=task_id,
                 agendamento=None,
@@ -1070,7 +1106,16 @@ def configurar_config(
                 versao=0,
             )
             sessao.add(config)
-            sessao.flush()
+            try:
+                sessao.flush()
+            except IntegrityError as erro:
+                sessao.rollback()
+                if _eh_colisao_chave_task_config(erro):
+                    raise ValueError(
+                        f'Conflito de concorrencia em task_config para '
+                        f'{task_id!r}: a configuracao foi criada por outra '
+                        f'transacao.') from None
+                raise
             criado = True
         else:
             criado = False
@@ -1121,6 +1166,10 @@ def configurar_config(
         # Se outra transacao alterou entre tempo, o rowcount e 0 e rejeitamos
         # para evitar lost update.
         if not criado:
+            # versao_esperada (quando fornecida) e usada directamente na
+            # guarda atomica; caso contrario usa-se a versao lida da BD.
+            versao_cond = (versao_lida if versao_esperada is _NAO_ENVIADO
+                           else versao_esperada)
             resultado = sessao.execute(
                 text(
                     'UPDATE task_config SET '
@@ -1130,7 +1179,7 @@ def configurar_config(
                     'timeout_s = :timeout_s, '
                     'tentativas_max = :tentativas_max, '
                     'atualizado_em = :atualizado_em '
-                    'WHERE task_id = :task_id AND versao = :versao_lida'),
+                    'WHERE task_id = :task_id AND versao = :versao_cond'),
                 {
                     'task_id': task_id,
                     'agendamento': config.agendamento,
@@ -1138,15 +1187,15 @@ def configurar_config(
                     'timeout_s': config.timeout_s,
                     'tentativas_max': config.tentativas_max,
                     'atualizado_em': momento,
-                    'versao_lida': versao_lida,
+                    'versao_cond': versao_cond,
                 })
             if resultado.rowcount == 0:
                 sessao.rollback()
                 raise ValueError(
                     f'Conflito de concorrencia em task_config para '
-                    f'{task_id!r}: versao lida={versao_lida} nao corresponde '
-                    f'à versao atual na BD (alterada por outra transacao).')
-            config.versao = versao_lida + 1
+                    f'{task_id!r}: versao esperada={versao_cond} nao corresponde '
+                    f'a versao actual na BD (alterada por outra transacao).')
+            config.versao = versao_cond + 1
             # Expire a instancia ORM para descartar alteracoes pendentes e
             # evitar que o flush final reescreva campos sem a condicao
             # WHERE versao = :versao_lida, contornando a protecao contra

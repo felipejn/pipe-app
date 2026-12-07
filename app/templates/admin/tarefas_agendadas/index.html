@@ -26,6 +26,8 @@
                     <tr>
                         <th>Tarefa</th>
                         <th>Categoria</th>
+                        <th>Agendamento</th>
+                        <th>Próxima execução</th>
                         <th>Autorização</th>
                         <th>Estado operacional</th>
                         <th>Ações</th>
@@ -36,8 +38,10 @@
                     <tr>
                         <td data-label="Tarefa">{{ item.task_id }}</td>
                         <td data-label="Categoria">{{ item.categoria }}{% if item.eh_sistema %} <span class="nota-sistema">A autorização individual não controla a execução desta tarefa</span>{% endif %}</td>
-                        <td data-label="Autorização"><span class="estado-{{ item.autorizacao }}">{{ item.autorizacao }}</span></td>
-                        <td data-label="Estado operacional">{{ item.estado_operacional }}</td>
+                        <td data-label="Agendamento">{{ item.agendamento_resumo }}</td>
+                        <td data-label="Próxima execução"><span class="estado-{{ item.estado_proxima }}">{{ item.estado_proxima }}</span>{% if item.proxima_execucao %} — {{ item.proxima_execucao.strftime('%d/%m/%Y %H:%M') }}{% endif %}</td>
+                        <td data-label="Autorização">{% if item.autorizacao %}<span class="estado-{{ item.autorizacao }}">{{ item.autorizacao }}</span>{% else %}—{% endif %}</td>
+                        <td data-label="Estado operacional">{{ item.estado_operacional or '—' }}</td>
                         <td data-label="Ações" class="tarefas-acoes-celula">
                             <a href="{{ url_for('tarefas_agendadas.detalhe', task_id=item.task_id) }}" class="btn btn-secundario">Ver detalhe</a>
                             {% if not item.eh_sistema and item.categoria != 'Não registada no código atual' %}

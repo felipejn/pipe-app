@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block titulo %}Detalhe — {{ registo.task_id }}{% endblock %}
+{% block titulo %}Detalhe — {{ task_id }}{% endblock %}
 
 {% block conteudo %}
 <div class="pagina-admin">
     <div class="pagina-cabecalho">
-        <h1>📋 {{ registo.task_id }}</h1>
-        <p class="subtitulo">Detalhe e gestão de autorização da tarefa agendada</p>
+        <h1>📋 {{ task_id }}</h1>
+        <p class="subtitulo">Detalhe e gestão da tarefa agendada</p>
     </div>
 
     <div class="cartao definicoes-secao">
@@ -22,24 +22,31 @@
         <div class="secao-corpo">
             <table class="admin-tabela">
                 <tbody>
-                    <tr><th>Tarefa</th><td data-label="Tarefa">{{ registo.task_id }}</td></tr>
+                    <tr><th>Tarefa</th><td data-label="Tarefa">{{ task_id }}</td></tr>
+                    <tr><th>Nome</th><td data-label="Nome">{{ nome }}</td></tr>
                     <tr><th>Categoria</th><td data-label="Categoria">{{ categoria }}{% if eh_sistema %} <span class="nota-sistema">(a autorização individual não controla a execução desta tarefa)</span>{% endif %}</td></tr>
+                    {% if tem_task_queue %}
                     <tr><th>Autorização</th><td data-label="Autorização"><span class="estado-{{ registo.autorizacao }}">{{ registo.autorizacao }}</span></td></tr>
                     <tr><th>Estado operacional</th><td data-label="Estado operacional">{{ registo.estado_operacional }}</td></tr>
                     <tr><th>Criado em</th><td data-label="Criado em">{{ registo.criado_em.strftime('%d/%m/%Y %H:%M:%S') if registo.criado_em else '—' }}</td></tr>
                     <tr><th>Actualizado em</th><td data-label="Actualizado em">{{ registo.atualizado_em.strftime('%d/%m/%Y %H:%M:%S') if registo.atualizado_em else '—' }}</td></tr>
+                    {% else %}
+                    <tr><th>Autorização</th><td data-label="Autorização">— <span class="nota-sistema">(sem registo na TaskQueue; a autorização não se aplica)</span></td></tr>
+                    {% endif %}
                 </tbody>
             </table>
 
-            {% if eh_sistema %}
+            {% if not tem_registry %}
             <div class="alerta alerta-info">
-                <p>A autorização individual não controla a execução desta tarefa</p>
+                <p>Registo órfão: não existe no código atual. Não é possível editar o agendamento nem a autorização.</p>
             </div>
-            {% elif categoria != 'Não registada no código atual' %}
+            {% endif %}
+
+            {% if tem_registry and tem_task_queue and not eh_sistema and categoria != 'Não registada no código atual' %}
             <div class="secao-acoes">
                 <h3>Alterar autorização</h3>
                 {% if registo.autorizacao == 'bloqueada' %}
-                <form method="POST" action="{{ url_for('tarefas_agendadas.autorizar', task_id=registo.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende autorizar esta tarefa?');">
+                <form method="POST" action="{{ url_for('tarefas_agendadas.autorizar', task_id=task_id) }}" onsubmit="return confirm('Tem a certeza que pretende autorizar esta tarefa?');">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="campo tarefas-campo">
                         <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
@@ -48,7 +55,7 @@
                     <button type="submit" class="btn btn-pequeno btn-pequeno-primario">Autorizar</button>
                 </form>
                 {% elif registo.autorizacao == 'autorizada' %}
-                <form method="POST" action="{{ url_for('tarefas_agendadas.suspender', task_id=registo.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende suspender esta tarefa?');">
+                <form method="POST" action="{{ url_for('tarefas_agendadas.suspender', task_id=task_id) }}" onsubmit="return confirm('Tem a certeza que pretende suspender esta tarefa?');">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="campo tarefas-campo">
                         <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
@@ -56,7 +63,7 @@
                     </div>
                     <button type="submit" class="btn btn-pequeno btn-pequeno-secundario">Suspender</button>
                 </form>
-                <form method="POST" action="{{ url_for('tarefas_agendadas.bloquear', task_id=registo.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende bloquear esta tarefa?');">
+                <form method="POST" action="{{ url_for('tarefas_agendadas.bloquear', task_id=task_id) }}" onsubmit="return confirm('Tem a certeza que pretende bloquear esta tarefa?');">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="campo tarefas-campo">
                         <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
@@ -65,7 +72,7 @@
                     <button type="submit" class="btn btn-pequeno btn-pequeno-secundario">Bloquear</button>
                 </form>
                 {% elif registo.autorizacao == 'suspensa' %}
-                <form method="POST" action="{{ url_for('tarefas_agendadas.autorizar', task_id=registo.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende autorizar esta tarefa?');">
+                <form method="POST" action="{{ url_for('tarefas_agendadas.autorizar', task_id=task_id) }}" onsubmit="return confirm('Tem a certeza que pretende autorizar esta tarefa?');">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="campo tarefas-campo">
                         <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
@@ -73,7 +80,7 @@
                     </div>
                     <button type="submit" class="btn btn-pequeno btn-pequeno-primario">Autorizar</button>
                 </form>
-                <form method="POST" action="{{ url_for('tarefas_agendadas.bloquear', task_id=registo.task_id) }}" onsubmit="return confirm('Tem a certeza que pretende bloquear esta tarefa?');">
+                <form method="POST" action="{{ url_for('tarefas_agendadas.bloquear', task_id=task_id) }}" onsubmit="return confirm('Tem a certeza que pretende bloquear esta tarefa?');">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="campo tarefas-campo">
                         <label for="motivo">Motivo <span class="obrigatorio">*</span></label>
@@ -88,6 +95,37 @@
             <a href="{{ url_for('tarefas_agendadas.listar') }}" class="btn btn-secundario">Voltar à listagem</a>
         </div>
     </div>
+
+    {# ── Agendamento (somente leitura) ───────────────────────────── #}
+    {% if tem_registry %}
+    <div class="cartao definicoes-secao">
+        <div class="secao-cabecalho">
+            <div class="secao-titulo">
+                <span class="secao-icone">⏰</span>
+                <div>
+                    <h2>Agendamento</h2>
+                    <p class="secao-descricao">Configuração efetiva e próxima execução prevista (Europe/Lisbon).</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="secao-corpo">
+            <table class="admin-tabela">
+                <tbody>
+                    <tr><th>Agendamento</th><td data-label="Agendamento">{{ agendamento_resumo }}</td></tr>
+                    <tr><th>Estado</th><td data-label="Estado"><span class="estado-{{ estado_proxima }}">{{ estado_proxima }}</span></td></tr>
+                    <tr><th>Próxima execução</th><td data-label="Próxima execução">{{ proxima_execucao.strftime('%d/%m/%Y %H:%M:%S') if proxima_execucao else '—' }}</td></tr>
+                    <tr><th>Versão</th><td data-label="Versão">{{ config.versao if config else 0 }}</td></tr>
+                    <tr><th>Activa</th><td data-label="Activa">{{ 'Sim' if (config.activa if config else spec.activa) else 'Não' }}</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="secao-acoes">
+            <a href="{{ url_for('tarefas_agendadas.configurar', task_id=task_id) }}" class="btn btn-primario">Configurar agendamento</a>
+        </div>
+    </div>
+    {% endif %}
 
     {# ── Histórico de auditoria ─────────────────────────────────── #}
     <div class="cartao definicoes-secao">

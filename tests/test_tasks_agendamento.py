@@ -439,3 +439,94 @@ def test_listar_configuracoes_nao_duplica_tarefa_registada(sessao):
     assert len(ocorrencias) == 1
     assert ocorrencias[0]['tem_config'] is True
     assert ocorrencias[0]['fonte'] == 'override'
+
+
+# ── versao_esperada (concorrencia otimista) ──────────────────────────────────
+
+def test_configurar_agendamento_versao_esperada_correta(sessao):
+    _registar_tarefa('t_ve_ag')
+    servico.configurar_agendamento(
+        task_id='t_ve_ag',
+        agendamento_dict={'tipo': 'diario', 'parametros': {'hora': 7, 'minuto': 0}},
+        responsavel='admin', origem='web', motivo='criar')
+    v = models.obter_config(sessao, 't_ve_ag').versao
+
+    config, alterado = servico.configurar_agendamento(
+        task_id='t_ve_ag',
+        agendamento_dict={'tipo': 'diario', 'parametros': {'hora': 9, 'minuto': 0}},
+        versao_esperada=v, responsavel='admin', origem='web', motivo='editar')
+
+    assert alterado is True
+    assert config.versao == v + 1
+
+
+def test_configurar_agendamento_versao_esperada_desatualizada(sessao):
+    _registar_tarefa('t_ve_ag_stale')
+    servico.configurar_agendamento(
+        task_id='t_ve_ag_stale',
+        agendamento_dict={'tipo': 'diario', 'parametros': {'hora': 7, 'minuto': 0}},
+        responsavel='admin', origem='web', motivo='criar')
+    v = models.obter_config(sessao, 't_ve_ag_stale').versao
+
+    with pytest.raises(ValueError, match='Conflito de concorrencia'):
+        servico.configurar_agendamento(
+            task_id='t_ve_ag_stale',
+            agendamento_dict={'tipo': 'diario', 'parametros': {'hora': 9, 'minuto': 0}},
+            versao_esperada=v + 5, responsavel='admin', origem='web', motivo='x')
+
+    assert models.obter_config(sessao, 't_ve_ag_stale').versao == v
+    auditorias = sessao.query(models.TaskQueueAudit).filter_by(
+        task_id='t_ve_ag_stale', acao='reconfigurar').all()
+    assert len(auditorias) == 1  # apenas a criacao
+
+
+def test_repor_configuracao_versao_esperada_correta(sessao):
+    _registar_tarefa('t_ve_rep', ag=diario(7, 0))
+    servico.configurar_agendamento(
+        task_id='t_ve_rep',
+        agendamento_dict={'tipo': 'diario', 'parametros': {'hora': 9, 'minuto': 0}},
+        responsavel='admin', origem='web', motivo='override')
+    v = models.obter_config(sessao, 't_ve_rep').versao
+
+    config, alterado = servico.repor_configuracao(
+        't_ve_rep', responsavel='admin', origem='web', motivo='restaurar',
+        versao_esperada=v)
+
+    assert alterado is True
+    assert config.versao == v + 1
+    assert config.agendamento is None
+
+
+def test_repor_configuracao_versao_esperada_desatualizada(sessao):
+    _registar_tarefa('t_ve_rep_stale', ag=diario(7, 0))
+    servico.configurar_agendamento(
+        task_id='t_ve_rep_stale',
+        agendamento_dict={'tipo': 'diario', 'parametros': {'hora': 9, 'minuto': 0}},
+        responsavel='admin', origem='web', motivo='override')
+    v = models.obter_config(sessao, 't_ve_rep_stale').versao
+
+    with pytest.raises(ValueError, match='Conflito de concorrencia'):
+        servico.repor_configuracao(
+            't_ve_rep_stale', responsavel='admin', origem='web', motivo='x',
+            versao_esperada=v + 5)
+
+    assert models.obter_config(sessao, 't_ve_rep_stale').versao == v
+    auditorias = sessao.query(models.TaskQueueAudit).filter_by(
+        task_id='t_ve_rep_stale', acao='reconfigurar').all()
+    assert len(auditorias) == 1
+
+
+def test_configurar_agendamento_sem_versao_esperada_compatibilidade(sessao):
+    _registar_tarefa('t_compat_ag')
+    servico.configurar_agendamento(
+        task_id='t_compat_ag',
+        agendamento_dict={'tipo': 'diario', 'parametros': {'hora': 7, 'minuto': 0}},
+        responsavel='admin', origem='web', motivo='a')
+    v1 = models.obter_config(sessao, 't_compat_ag').versao
+    servico.configurar_agendamento(
+        task_id='t_compat_ag',
+        agendamento_dict={'tipo': 'diario', 'parametros': {'hora': 8, 'minuto': 0}},
+        responsavel='admin', origem='web', motivo='b')
+    v2 = models.obter_config(sessao, 't_compat_ag').versao
+    assert v1 == 0
+    assert v2 == 1

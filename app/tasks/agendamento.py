@@ -46,6 +46,7 @@ def configurar_agendamento(
     activa: Any = _NAO_ENVIADO,
     timeout_s: Any = _NAO_ENVIADO,
     tentativas_max: Any = _NAO_ENVIADO,
+    versao_esperada: Any = _NAO_ENVIADO,
     responsavel: str = None,
     origem: str = 'manual',
     motivo: str = None,
@@ -54,6 +55,10 @@ def configurar_agendamento(
 
     Valida `task_id` contra o registry e `agendamento_dict` através de
     `agendamento_de_dict()`, depois delega a escrita a `configurar_config()`.
+
+    `versao_esperada` (opcional) activa o controlo de concorrencia otimista:
+    quando fornecido, a escrita so vence se a versao persistida corresponder,
+    evitando lost updates de formularios desatualizados.
 
     Abre a sua própria sessão, faz `commit` em sucesso, `rollback` em
     exceção e fecha a sessão em `finally`.
@@ -84,6 +89,7 @@ def configurar_agendamento(
             activa=activa,
             timeout_s=timeout_s,
             tentativas_max=tentativas_max,
+            versao_esperada=versao_esperada,
             responsavel=responsavel,
             origem=origem,
             motivo=motivo,
@@ -102,12 +108,15 @@ def repor_configuracao(
     responsavel: str = None,
     origem: str = 'manual',
     motivo: str = None,
+    versao_esperada: Any = _NAO_ENVIADO,
 ) -> tuple:
     """Remove os overrides de configuração de uma tarefa.
 
     Define `agendamento=NULL`, `activa` do `TaskSpec`, `timeout_s=None` e
     `tentativas_max=None`, recuperando os valores originais do registry.
     Tudo via `configurar_config()`, preservando versionamento e auditoria.
+
+    `versao_esperada` (opcional) activa o controlo de concorrencia otimista.
 
     Abre a sua própria sessão, faz `commit` em sucesso, `rollback` em
     exceção e fecha a sessão em `finally`.
@@ -129,6 +138,7 @@ def repor_configuracao(
             activa=spec.activa,         # recupera valor do registry
             timeout_s=None,             # limpa override
             tentativas_max=None,        # limpa override
+            versao_esperada=versao_esperada,
             responsavel=responsavel,
             origem=origem,
             motivo=motivo,

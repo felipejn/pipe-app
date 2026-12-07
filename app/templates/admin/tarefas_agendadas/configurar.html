@@ -1,0 +1,298 @@
+{% extends "base.html" %}
+{% block titulo %}Configurar agendamento — {{ task_id }}{% endblock %}
+
+{% block conteudo %}
+<div class="pagina-admin">
+    <div class="pagina-cabecalho">
+        <h1>⚙️ {{ task_id }}</h1>
+        <p class="subtitulo">Configuração do agendamento da tarefa (Europe/Lisbon)</p>
+    </div>
+
+    <a href="{{ url_for('tarefas_agendadas.detalhe', task_id=task_id) }}" class="btn btn-secundario">Voltar ao detalhe</a>
+
+    {# ── Mensagem de erro / conflito ───────────────────────────── #}
+    {% if erro %}
+    <div class="alerta alerta-erro{% if conflito %} alerta-conflito{% endif %}">
+        {% if conflito %}
+        <p><strong>Conflito de versão:</strong> {{ erro }}</p>
+        <p>Outra alteração foi feita entretanto. A configuração atualmente persistida é apresentada abaixo.
+        Corrija os valores e submeta novamente explicitamente.</p>
+        {% else %}
+        <p><strong>Erro de validação:</strong> {{ erro }}</p>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {# ── Configuração efetiva (resumo só-leitura) ──────────────── #}
+    {% if spec %}
+    <div class="cartao definicoes-secao">
+        <div class="secao-cabecalho">
+            <div class="secao-titulo">
+                <span class="secao-icone">📋</span>
+                <div>
+                    <h2>Configuração efetiva atual</h2>
+                    <p class="secao-descricao">Estado da configuração antes de qualquer alteração.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="secao-corpo">
+            <table class="admin-tabela">
+                <tbody>
+                    <tr><th>Tarefa</th><td data-label="Tarefa">{{ task_id }}</td></tr>
+                    <tr><th>Nome</th><td data-label="Nome">{{ spec.nome }}</td></tr>
+                    <tr><th>Categoria</th><td data-label="Categoria">{{ spec.categoria or 'Não definida' }}{% if spec.categoria == 'sistema' %} <span class="nota-sistema">(categoria sistema — a autorização individual não controla a execução)</span>{% endif %}</td></tr>
+                    <tr><th>Origem</th><td data-label="Origem">
+                        {% if efetiva.fonte == 'override' %}Personalizada (override)
+                        {% elif efetiva.fonte == 'registry' %}Valor original do registry
+                        {% else %}Sem agendamento definido{% endif %}
+                    </td></tr>
+                    <tr><th>Agendamento</th><td data-label="Agendamento">
+                        {% if efetiva.agendamento %}
+                            {% set _agg_tipo = efetiva.agendamento.tipo %}
+                            {% set _agg_p = efetiva.agendamento.parametros %}
+                            {% if _agg_tipo == 'diario' %}Diário {{ _agg_p.hora|default(0)|int }}:{{ _agg_p.minuto|default(0)|int }}
+                            {% elif _agg_tipo == 'semanal' %}Semanal {{ _agg_p.dias|join(', ') if _agg_p.dias else '—' }} {{ _agg_p.hora|default(0)|int }}:{{ _agg_p.minuto|default(0)|int }}
+                            {% elif _agg_tipo == 'mensal' %}Mensal dia {{ _agg_p.dia|default('—') }} {{ _agg_p.hora|default(0)|int }}:{{ _agg_p.minuto|default(0)|int }}
+                            {% elif _agg_tipo == 'intervalo' %}Intervalo {{ _agg_p.segundos|default('—') }} s
+                            {% elif _agg_tipo == 'cron' %}Cron {{ _agg_p.expressao }}
+                            {% else %}{{ _agg_tipo }}{% endif %}
+                        {% else %}—{% endif %}
+                    </td></tr>
+                    <tr><th>Activa</th><td data-label="Activa">{{ 'Sim' if efetiva.activa else 'Não' }}</td></tr>
+                    <tr><th>Versão</th><td data-label="Versão">{{ efetiva.versao }}</td></tr>
+                    <tr><th>Próxima execução</th><td data-label="Próxima execução">
+                        {% if estado_proxima is defined %}
+                            <span class="estado-{{ estado_proxima }}">{{ estado_proxima }}</span>
+                        {% else %}—{% endif %}
+                    </td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    {# ── Formulário A: Guardar configuração ────────────────────── #}
+    <div class="cartao definicoes-secao">
+        <div class="secao-cabecalho">
+            <div class="secao-titulo">
+                <span class="secao-icone">💾</span>
+                <div>
+                    <h2>Guardar configuração de agendamento</h2>
+                    <p class="secao-descricao">Escolha o tipo e preencha os campos correspondentes. O motivo é opcional.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="secao-corpo">
+            <form method="POST" action="{{ url_for('tarefas_agendadas.configurar', task_id=task_id) }}" id="form-configurar">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="versao_esperada" value="{{ versao_esperada }}">
+                <input type="hidden" name="agendamento" id="agendamento-json" value="">
+
+                <div class="campo">
+                    <label for="tipo">Tipo de agendamento <span class="obrigatorio">*</span></label>
+                    <select name="tipo" id="tipo" required>
+                        <option value="">— Selecione um tipo —</option>
+                        <option value="diario"{% if tipo == 'diario' %} selected{% endif %}>Diário</option>
+                        <option value="semanal"{% if tipo == 'semanal' %} selected{% endif %}>Semanal</option>
+                        <option value="mensal"{% if tipo == 'mensal' %} selected{% endif %}>Mensal</option>
+                        <option value="intervalo"{% if tipo == 'intervalo' %} selected{% endif %}>Intervalo</option>
+                        <option value="cron"{% if tipo == 'cron' %} selected{% endif %}>Cron (expressão)</option>
+                    </select>
+                    {% if not tipo and not conflito %}
+                    <p class="ajuda">Selecione um tipo para ativar os campos correspondentes.</p>
+                    {% endif %}
+                </div>
+
+                <div class="campo">
+                    <label for="activa">
+                        <input type="checkbox" name="activa" id="activa" {% if activa %}checked{% endif %}>
+                        Agendamento activado
+                    </label>
+                </div>
+
+                <div class="campo">
+                    <label for="motivo">Motivo</label>
+                    <input type="text" name="motivo" id="motivo" value="{{ motivo or '' }}" placeholder="Opcional">
+                </div>
+
+                {# Painel: Diário #}
+                <div id="painel-diario" class="painel-tipo{% if tipo != 'diario' %} oculto{% endif %}">
+                    <div class="campo">
+                        <label for="diario-hora">Hora <span class="obrigatorio">*</span></label>
+                        <input type="number" name="diario_hora" id="diario-hora" min="0" max="23" value="{{ parametros.hora if tipo == 'diario' else '' }}">
+                    </div>
+                    <div class="campo">
+                        <label for="diario-minuto">Minuto <span class="obrigatorio">*</span></label>
+                        <input type="number" name="diario_minuto" id="diario-minuto" min="0" max="59" value="{{ parametros.minuto if tipo == 'diario' else '' }}">
+                    </div>
+                </div>
+
+                {# Painel: Semanal #}
+                <div id="painel-semanal" class="painel-tipo{% if tipo != 'semanal' %} oculto{% endif %}">
+                    <div class="campo">
+                        <fieldset>
+                            <legend>Dias da semana <span class="obrigatorio">*</span></legend>
+                            <div class="dias-semana">
+                                <label><input type="checkbox" name="semanal_dias" value="seg" {% if tipo == 'semanal' and 'seg' in parametros %}checked{% endif %}>Seg</label>
+                                <label><input type="checkbox" name="semanal_dias" value="ter" {% if tipo == 'semanal' and 'ter' in parametros %}checked{% endif %}>Ter</label>
+                                <label><input type="checkbox" name="semanal_dias" value="qua" {% if tipo == 'semanal' and 'qua' in parametros %}checked{% endif %}>Qua</label>
+                                <label><input type="checkbox" name="semanal_dias" value="qui" {% if tipo == 'semanal' and 'qui' in parametros %}checked{% endif %}>Qui</label>
+                                <label><input type="checkbox" name="semanal_dias" value="sex" {% if tipo == 'semanal' and 'sex' in parametros %}checked{% endif %}>Sex</label>
+                                <label><input type="checkbox" name="semanal_dias" value="sab" {% if tipo == 'semanal' and 'sab' in parametros %}checked{% endif %}>Sáb</label>
+                                <label><input type="checkbox" name="semanal_dias" value="dom" {% if tipo == 'semanal' and 'dom' in parametros %}checked{% endif %}>Dom</label>
+                            </div>
+                        </fieldset>
+                    </div>
+                    <div class="campo">
+                        <label for="semanal-hora">Hora <span class="obrigatorio">*</span></label>
+                        <input type="number" name="semanal_hora" id="semanal-hora" min="0" max="23" value="{{ parametros.hora if tipo == 'semanal' else '' }}">
+                    </div>
+                    <div class="campo">
+                        <label for="semanal-minuto">Minuto <span class="obrigatorio">*</span></label>
+                        <input type="number" name="semanal_minuto" id="semanal-minuto" min="0" max="59" value="{{ parametros.minuto if tipo == 'semanal' else '' }}">
+                    </div>
+                </div>
+
+                {# Painel: Mensal #}
+                <div id="painel-mensal" class="painel-tipo{% if tipo != 'mensal' %} oculto{% endif %}">
+                    <div class="campo">
+                        <label for="mensal-dia">Dia do mês <span class="obrigatorio">*</span></label>
+                        <input type="number" name="mensal_dia" id="mensal-dia" min="1" max="31" value="{{ parametros.dia if tipo == 'mensal' else '' }}">
+                    </div>
+                    <div class="campo">
+                        <label for="mensal-hora">Hora <span class="obrigatorio">*</span></label>
+                        <input type="number" name="mensal_hora" id="mensal-hora" min="0" max="23" value="{{ parametros.hora if tipo == 'mensal' else '' }}">
+                    </div>
+                    <div class="campo">
+                        <label for="mensal-minuto">Minuto <span class="obrigatorio">*</span></label>
+                        <input type="number" name="mensal_minuto" id="mensal-minuto" min="0" max="59" value="{{ parametros.minuto if tipo == 'mensal' else '' }}">
+                    </div>
+                </div>
+
+                {# Painel: Intervalo #}
+                <div id="painel-intervalo" class="painel-tipo{% if tipo != 'intervalo' %} oculto{% endif %}">
+                    <div class="campo">
+                        <label for="intervalo-segundos">Segundos <span class="obrigatorio">*</span></label>
+                        <input type="number" name="intervalo_segundos" id="intervalo-segundos" min="1" value="{{ parametros.segundos if tipo == 'intervalo' else '' }}">
+                    </div>
+                    <p class="ajuda">Intervalo mínimo: 1 segundo.</p>
+                </div>
+
+                {# Painel: Cron #}
+                <div id="painel-cron" class="painel-tipo{% if tipo != 'cron' %} oculto{% endif %}">
+                    <div class="campo">
+                        <label for="cron-expressao">Expressão cron <span class="obrigatorio">*</span></label>
+                        <input type="text" name="cron_expressao" id="cron-expressao" value="{{ parametros.expressao if tipo == 'cron' else '' }}" placeholder="minuto hora dia-mês mês dia-semana">
+                    </div>
+                    <p class="ajuda">Exemplo: <code>0 2 * * 1-5</code> (todos os dias úteis às 02:00). Fuso: Europe/Lisbon.</p>
+                </div>
+
+                <div class="botoes">
+                    <button type="submit" class="btn btn-primario">Guardar configuração</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {# ── Formulário B: Repor configuração original ─────────────── #}
+    <div class="cartao definicoes-secao">
+        <div class="secao-cabecalho">
+            <div class="secao-titulo">
+                <span class="secao-icone">🔄</span>
+                <div>
+                    <h2>Repor configuração original do registry</h2>
+                    <p class="secao-descricao">Remove os overrides persistidos e recupera os valores originais do <code>TaskSpec</code>. O motivo é obrigatório.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="secao-corpo">
+            <form method="POST" action="{{ url_for('tarefas_agendadas.repor', task_id=task_id) }}" id="form-repor">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="versao_esperada" value="{{ versao_esperada }}">
+
+                <div class="campo">
+                    <label for="motivo-repor">Motivo <span class="obrigatorio">*</span></label>
+                    <input type="text" name="motivo" id="motivo-repor" required>
+                    <p class="ajuda">Descreva por que pretende repor a configuração original.</p>
+                </div>
+
+                <div class="botoes">
+                    <button type="submit" class="btn btn-secundario">Repor configuração original</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    var tipoSelect = document.getElementById('tipo');
+    var painéis = document.querySelectorAll('.painel-tipo');
+    var jsonInput = document.getElementById('agendamento-json');
+
+    function mostrarPainel(tipo) {
+        painéis.forEach(function (p) {
+            p.classList.toggle('oculto', p.id !== 'painel-' + tipo);
+        });
+    }
+
+    function montarJson() {
+        var tipo = tipoSelect.value;
+        if (!tipo) {
+            jsonInput.value = '';
+            return;
+        }
+        var params = {};
+        var valido = true;
+
+        if (tipo === 'diario') {
+            var h = parseInt(document.getElementById('diario-hora').value, 10);
+            var m = parseInt(document.getElementById('diario-minuto').value, 10);
+            if (isNaN(h) || isNaN(m)) valido = false;
+            params = { hora: h, minuto: m };
+        } else if (tipo === 'semanal') {
+            var dias = [];
+            document.querySelectorAll('input[name="semanal_dias"]:checked').forEach(function (cb) {
+                dias.push(cb.value);
+            });
+            var h = parseInt(document.getElementById('semanal-hora').value, 10);
+            var m = parseInt(document.getElementById('semanal-minuto').value, 10);
+            if (dias.length === 0 || isNaN(h) || isNaN(m)) valido = false;
+            params = { dias: dias, hora: h, minuto: m };
+        } else if (tipo === 'mensal') {
+            var d = parseInt(document.getElementById('mensal-dia').value, 10);
+            var h = parseInt(document.getElementById('mensal-hora').value, 10);
+            var m = parseInt(document.getElementById('mensal-minuto').value, 10);
+            if (isNaN(d) || isNaN(h) || isNaN(m)) valido = false;
+            params = { dia: d, hora: h, minuto: m };
+        } else if (tipo === 'intervalo') {
+            var s = parseInt(document.getElementById('intervalo-segundos').value, 10);
+            if (isNaN(s)) valido = false;
+            params = { segundos: s };
+        } else if (tipo === 'cron') {
+            params = { expressao: document.getElementById('cron-expressao').value.trim() };
+        }
+
+        jsonInput.value = valido ? JSON.stringify({ tipo: tipo, parametros: params }) : '';
+    }
+
+    tipoSelect.addEventListener('change', function () {
+        mostrarPainel(tipoSelect.value);
+    });
+
+    document.getElementById('form-configurar').addEventListener('submit', function (e) {
+        montarJson();
+        if (!tipoSelect.value) {
+            e.preventDefault();
+            alert('Selecione um tipo de agendamento antes de guardar.');
+        }
+    });
+
+    // Inicializar painel conforme tipo selecionado na carga da página
+    mostrarPainel(tipoSelect.value || '');
+})();
+</script>
+{% endblock %}
