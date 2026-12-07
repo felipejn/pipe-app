@@ -6,6 +6,27 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+## [v1.8.56] — 2026-12-07
+Concluída a Fase 2 do PIPE (Blocos 4.0 a 4.4): gestão dinâmica de agendamentos com interface administrativa completa.
+
+**Adicionado**
+- Bloco 4.0: `versao_esperada` optimistic concurrency em `configurar_config()`, `configurar_agendamento()`, `repor_configuracao()`; sentinela `_NAO_ENVIADO`; guardião atómico na escrita; rollback completo incluindo auditoria em conflito; distinguir colisão de PK de outros `IntegrityError`.
+- Bloco 4.1: listagem = união registry ∪ task_config ∪ TaskQueue (sem duplicados, órfãos preservados); detail funciona para tarefa registada sem TaskQueue; cálculo local da próxima execução (Europe/Lisbon); quatro estados desativada/sem_agendamento/invalida/agendada; sem novos POST endpoints. Correção: `_carregar_registry()` propaga falhas.
+- Bloco 4.2: POST `/admin/tarefas-agendadas/<task_id>/configurar` reutilizando blueprint existente; `@login_required` + `@admin_required`; CSRF global; validar `versao_esperada` como inteiro não negativo (rejeitar booleans, floats, negativos, vazio, não-dígitos); passar versão para `configurar_agendamento(..., versao_esperada=...)`; persistir exclusivamente via serviço; `ValueError` não perde config anterior; `motivo` opcional.
+- Bloco 4.3: POST `/admin/tarefas-agendadas/<task_id>/repor`; `@login_required` + `@admin_required`; CSRF global; `versao_esperada` via `_parse_versao_esperada()`; `motivo` obrigatório (non-empty após `strip()`); persistir exclusivamente via `repor_configuracao()`; passar `current_user.username`, `origem='web'`, `motivo`, versão; `ValueError` → flash+redirect (config intacta); erros inesperados → rollback+raise; sucesso → flash+redirect para detalhe; tarefas não no registry → redirect para listar; `_garante_registro_task_queue()` cria linha com `autorizacao='bloqueada'`/`estado_operacional='ocioso'` se faltar, nunca altera existentes.
+- Bloco 4.4: interface de gestão dinâmica de agendamentos; rota GET/POST `/configurar`; formulário com dois formulários HTML independentes (Guardar POST `/configurar` motivo opcional; Repor POST `/repor` motivo obrigatório); CSRF e `versao_esperada` próprios em cada; select de tipo sem predefinição quando não existe agendamento; campos dinâmicos por tipo via JS; erros de validação/conflito renderizam diretamente o template (sem redirect) preservando valores submetidos; conflito atualiza `versao_esperada` para a persistida e exige nova submissão explícita; `backup_bd` configurável sem alterar regras de execução/autorização; correção `ErroRegisto` antes de `ValueError` para não ser interpretado como conflito de versão.
+- Novo template `app/templates/admin/tarefas_agendadas/configurar.html`.
+
+**Validação**
+- `tests/test_tarefas_agendadas.py`, `tests/test_tasks_agendamento.py`, `tests/test_tasks_models.py`: 136 passados (Blocos 4.0–4.4). 145 regressão combinada passados. `git diff --check` limpo.
+
+**Notas de deploy**
+- No PythonAnywhere, `git pull` + Reload da aplicação web.
+- No home server, `git pull` + `docker compose up -d --build pipe` (CSS novo em `configurar.html`).
+- Sem alterações de BD, migrações ou dependências. `PIPE_TASKS_ARMADO` inalterado.
+
+---
+
 ## [v1.8.55] — 2026-12-06
 Corrige sobreposição dos controlos na listagem de Tarefas Agendadas.
 
