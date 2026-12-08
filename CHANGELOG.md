@@ -6,6 +6,29 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+## [v1.8.57] — 2026-12-08
+Correções de deploy no home server e job automático de backup da tasks.db.
+
+**Adicionado**
+- Backup automático da BD `tasks.db`: novo job independente `backup_tasks_db` (categoria `sistema`, diário às 03:30 em `Europe/Lisbon`) com retenção GFS própria (7 diários, 4 semanais, 6 meses), isolada da retenção de `pipe.db`.
+- Nomenclatura de ficheiro genérica multi-prefixo (`pipe-*` e `tasks-*`), restringida por `PADRAO_FICHEIRO_GENERICO`.
+- Configuração dedicada: `PIPE_BACKUP_TASKS_DB_PATH`, `PIPE_BACKUP_TASKS_DIR` e limites associados.
+- CLI unificado em `scripts/backup_bd.py` com `--origem pipe|tasks`.
+- Diretório isolado `/app/backups/tasks` (subdiretório do volume persistente), suporte a SQLite WAL.
+- 69 testes novos; existentes continuam a passar.
+
+**Alterado**
+- `app/tasks/models.py`: acrescido `from __future__ import annotations` após o docstring do módulo (PEP 563), resolvendo `NameError` na referência avançada `TaskQueue` que impedia o arranque do worker na imagem rebuildada. `models.__doc__` preservado.
+- `docker-compose.yml`: define imagens distintas `pipe:web` e `pipe:worker` por serviço, permitindo build/rollback independentes no home server. Não afeta o PythonAnywhere.
+
+**Validação**
+- 69 testes novos + existentes passam. Rollback simples: `git revert` + `docker compose restart pipe-worker`.
+
+**Notas de deploy**
+- No home server, `docker compose up -d --build pipe-worker` e confirmar com `docker compose ps` e `docker compose logs --tail=100 pipe-worker`. Sem alteração à BD funcional `pipe.db` nem ao PythonAnywhere.
+
+---
+
 ## [v1.8.56] — 2026-12-07
 Concluída a Fase 2 do PIPE (Blocos 4.0 a 4.4): gestão dinâmica de agendamentos com interface administrativa completa.
 

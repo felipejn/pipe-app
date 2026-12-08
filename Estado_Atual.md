@@ -1,4 +1,9 @@
-# PIPE — Estado Actual do Projecto — v1.8.56
+# PIPE — Estado Actual do Projecto — v1.8.57
+
+## Versão v1.8.57 — 2026-12-08
+
+- Correções de deploy no home server: `app/tasks/models.py` ganha `from __future__ import annotations` após o docstring do módulo (PEP 563), resolvendo `NameError` na referência avançada `TaskQueue` que impedia o arranque do worker na imagem rebuildada; `docker-compose.yml` define imagens distintas `pipe:web` e `pipe:worker` por serviço, permitindo build/rollback independentes no home server (não afeta o PythonAnywhere).
+- Novo job independente `backup_tasks_db` (categoria `sistema`, diário às 03:30 em `Europe/Lisbon`) com retenção GFS própria (7 diários, 4 semanais, 6 meses), isolada da retenção de `pipe.db`; nomenclatura genérica multi-prefixo `pipe-*` e `tasks-*` restringida por `PADRAO_FICHEIRO_GENERICO`; configuração dedicada `PIPE_BACKUP_TASKS_*`; CLI unificado `scripts/backup_bd.py --origem pipe|tasks`; diretório isolado `/app/backups/tasks` com suporte a SQLite WAL. 69 testes novos, existentes continuam a passar.
 
 ## Versão v1.8.56 — 2026-12-07
 
