@@ -530,3 +530,18 @@ def test_configurar_agendamento_sem_versao_esperada_compatibilidade(sessao):
     v2 = models.obter_config(sessao, 't_compat_ag').versao
     assert v1 == 0
     assert v2 == 1
+
+
+# ── Novos testes para backup_tasks_db ────────────────────────────────────────
+
+def test_configuracao_efetiva_backup_tasks_db_sem_override(sessao):
+    """backup_tasks_db sem override devolve spec do registry."""
+    _registar_tarefa('backup_tasks_db', ag=diario(3, 30))
+    efetiva = servico.configuracao_efetiva('backup_tasks_db')
+
+    assert efetiva['task_id'] == 'backup_tasks_db'
+    assert efetiva['agendamento'] == {'tipo': 'diario', 'parametros': {'hora': 3, 'minuto': 30}}
+    assert efetiva['activa'] is True
+    assert efetiva['fonte'] == 'registry'
+    assert efetiva['override_personalizado'] is False
+    assert efetiva['tem_config'] is False

@@ -32,6 +32,8 @@ logger = logging.getLogger(__name__)
 
 FUSO = ZoneInfo('Europe/Lisbon')
 PADRAO_FICHEIRO = re.compile(r'^pipe-\d{8}T\d{6}Z-[0-9a-f]{8}\.db$')
+PADRAO_FICHEIRO_TASKS = re.compile(r'^tasks-\d{8}T\d{6}Z-[0-9a-f]{8}\.db$')
+PADRAO_FICHEIRO_GENERICO = re.compile(r'^(?:pipe|tasks)-\d{8}T\d{6}Z-[0-9a-f]{8}\.db$')
 PREFIXO_TEMPORARIO = '.pipe-'
 SUFIXO_TEMPORARIO = '.tmp'
 NOME_LOCK = '.pipe-backup.lock'
@@ -175,9 +177,66 @@ def limites_padrao() -> LimitesRetencao:
     )
 
 
-def nome_valido(nome: str) -> bool:
-    """Só nomes gerados por este serviço pertencem ao sistema de backups."""
-    return bool(PADRAO_FICHEIRO.match(nome or ''))
+def origem_tasks_padrao() -> str:
+    """Caminho da BD de tarefas a copiar."""
+    caminho = _config('PIPE_BACKUP_TASKS_DB_PATH', None)
+    if caminho:
+        return os.path.abspath(str(caminho))
+    uri = _config('TASKS_DATABASE_URI', None)
+    if uri:
+        try:
+            from sqlalchemy.engine import make_url
+            url = make_url(str(uri))
+        except Exception as erro:
+            raise ErroBackup(f'URI de tasks.db inválida: {erro}') from None
+        if url.drivername.split('+', 1)[0] != 'sqlite':
+            raise ErroBackup(f'Apenas SQLite suportado (URI: {uri!r}).')
+        caminho_bd = url.database
+        em_memoria = (not caminho_bd or caminho_bd == ':memory:'
+                      or dict(url.query).get('mode') == 'memory')
+        if em_memoria:
+            raise ErroBackup('tasks.db em memória não pode ser copiada.')
+        return os.path.abspath(caminho_bd)
+    from config import BASE_DIR
+    return os.path.join(BASE_DIR, 'instance', 'tasks.db')
+
+
+def destino_tasks_padrao() -> str:
+    """Respeita PIPE_BACKUP_TASKS_DIR; fallback para destino_padrao()/tasks."""
+    caminho = _config('PIPE_BACKUP_TASKS_DIR', None)
+    if caminho:
+        return os.path.abspath(str(caminho))
+    base = destino_padrao()  # /app/backups (via PIPE_BACKUP_DIR)
+    return os.path.join(base, 'tasks')
+
+
+def limites_tasks_padrao() -> LimitesRetencao:
+    def inteiro(chave, omissao):
+        valor = _config(chave, omissao, int)
+        return valor if isinstance(valor, int) and valor >= 1 else omissao
+    return LimitesRetencao(
+        diarios=inteiro('PIPE_BACKUP_TASKS_DIARIOS', 7),
+        semanas=inteiro('PIPE_BACKUP_TASKS_SEMANAS', 4),
+        meses=inteiro('PIPE_BACKUP_TASKS_MESES', 6),
+    )
+
+
+def nome_valido(nome: str, padrao: re.Pattern = None) -> bool:
+    """Só nomes gerados por este serviço pertencem ao sistema de backups.
+
+    Usa PADRAO_FICHEIRO_GENERICO se nenhum padrão for fornecido, aceitando
+    qualquer prefixo válido (ex: 'pipe-', 'tasks-').
+    """
+    padrao = padrao or PADRAO_FICHEIRO_GENERICO
+    return bool(padrao.match(nome or ''))
+
+
+def nome_valido_pipe(nome: str) -> bool:
+    return nome_valido(nome, PADRAO_FICHEIRO)
+
+
+def nome_valido_tasks(nome: str) -> bool:
+    return nome_valido(nome, PADRAO_FICHEIRO_TASKS)
 
 
 def _agora_utc(agora=None) -> datetime:
@@ -188,9 +247,9 @@ def _agora_utc(agora=None) -> datetime:
     return agora.astimezone(timezone.utc)
 
 
-def _gerar_nome(agora=None) -> str:
+def _gerar_nome(agora=None, prefixo='pipe') -> str:
     stamp = _agora_utc(agora).strftime('%Y%m%dT%H%M%S')
-    return f'pipe-{stamp}Z-{uuid.uuid4().hex[:8]}.db'
+    return f'{prefixo}-{stamp}Z-{uuid.uuid4().hex[:8]}.db'
 
 
 # ── Preparação do destino ──────────────────────────────────────────────────
@@ -378,7 +437,7 @@ def _remover_silencioso(caminho: str) -> None:
 # ── Criação ───────────────────────────────────────────────────────────────
 
 def criar_backup(origem: str = None, destino_dir: str = None,
-                 agora: datetime = None) -> ResultadoBackup:
+                 agora: datetime = None, prefixo: str = 'pipe') -> ResultadoBackup:
     """Cria uma cópia consistente, verificada e identificada por SHA-256."""
     inicio = time.monotonic()
     origem = os.path.abspath(origem or origem_padrao())
@@ -393,7 +452,7 @@ def criar_backup(origem: str = None, destino_dir: str = None,
         _limpar_temporarios(destino_dir)
         _verificar_espaco(destino_dir, tamanho_origem)
 
-        nome = _gerar_nome(agora)
+        nome = _gerar_nome(agora, prefixo)
         final = os.path.join(destino_dir, nome)
         if os.path.exists(final):
             raise ErroBackup(f'O destino já existe: {final}')
@@ -503,11 +562,11 @@ def testar_restauro(caminho: str, sha256: str = None,
 
 def executar_backup(origem: str = None, destino_dir: str = None,
                     testar_restauro_: bool = True,
-                    agora: datetime = None) -> ResultadoBackup:
+                    agora: datetime = None, prefixo: str = 'pipe') -> ResultadoBackup:
     """Cria o backup, verifica integridade/SHA e testa o restauro."""
     inicio = time.monotonic()
     resultado = criar_backup(origem=origem, destino_dir=destino_dir,
-                             agora=agora)
+                             agora=agora, prefixo=prefixo)
     if testar_restauro_:
         restauro = testar_restauro(
             resultado.caminho, sha256=resultado.sha256,

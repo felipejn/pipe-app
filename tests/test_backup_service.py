@@ -123,7 +123,7 @@ def test_falha_na_copia_nao_deixa_temporarios(origem, destino, monkeypatch):
 def test_destino_existente_nao_e_substituido(origem, destino, monkeypatch):
     os.makedirs(destino, exist_ok=True)
     monkeypatch.setattr(backup_service, '_gerar_nome',
-                        lambda _agora: 'pipe-20260101T030000Z-aaaaaaaa.db')
+                        lambda _agora, prefixo='pipe': 'pipe-20260101T030000Z-aaaaaaaa.db')
     existente = os.path.join(destino, 'pipe-20260101T030000Z-aaaaaaaa.db')
     with open(existente, 'wb') as f:
         f.write(b'conteudo valido anterior')
@@ -238,6 +238,141 @@ def test_nome_do_backup_segue_padrao_estrito(origem, destino):
     for nome in ('pipe-before-migrations-20260101.db', 'nota.txt',
                  'pipe-20260101-030000.db', '.pipe-x.tmp'):
         assert not backup_service.nome_valido(nome)
+
+
+# ── Novos testes para prefixo tasks e nomenclatura genérica ────────────────────
+
+def test_nome_valido_generico_aceita_pipe_e_tasks(origem, destino):
+    """nome_valido() com padrão genérico aceita ambos os prefixos."""
+    resultado_pipe = backup_service.criar_backup(origem=origem, destino_dir=destino)
+    assert backup_service.nome_valido(resultado_pipe.nome)
+
+    resultado_tasks = backup_service.criar_backup(
+        origem=origem, destino_dir=destino, prefixo='tasks')
+    assert backup_service.nome_valido(resultado_tasks.nome)
+
+
+def test_nome_valido_rejeita_invalido():
+    """nome_valido_pipe() e nome_valido_tasks() rejeitam nomes fora do padrão estrito."""
+    # Teste com validador estrito pipe
+    invalidos_pipe = [
+        'backup-20260101T030000Z-aaaaaaaa.db',
+        'pipe-.db',
+        'tasks-20260101T030000Z-aaaaaaaa.db',
+        'pipe-20260101T030000.db',  # falta Z e hash
+        'PIPE-20260101T030000Z-aaaaaaaa.db',  # maiúsculas
+    ]
+    for nome in invalidos_pipe:
+        assert not backup_service.nome_valido_pipe(nome), f'pipe deveria rejeitar: {nome}'
+
+    # Teste com validador estrito tasks
+    invalidos_tasks = [
+        'backup-20260101T030000Z-aaaaaaaa.db',
+        'pipe-20260101T030000Z-aaaaaaaa.db',
+        'tasks-',
+        'tasks-20260101T030000.db',  # falta Z e hash
+        'TASKS-20260101T030000Z-aaaaaaaa.db',  # maiúsculas
+    ]
+    for nome in invalidos_tasks:
+        assert not backup_service.nome_valido_tasks(nome), f'tasks deveria rejeitar: {nome}'
+
+    # Genérico rejeita prefixos não permitidos (apenas pipe e tasks)
+    assert not backup_service.nome_valido('backup-20260101T030000Z-aaaaaaaa.db')
+
+
+def test_gerar_nome_prefixo_pipe():
+    """_gerar_nome(prefixo='pipe') gera nome com prefixo pipe."""
+    agora = datetime(2026, 12, 8, 3, 30, 0, tzinfo=timezone.utc)
+    nome = backup_service._gerar_nome(agora=agora, prefixo='pipe')
+    assert nome.startswith('pipe-')
+    assert len(nome) == len('pipe-YYYYMMDDTHHMMSSZ-xxxxxxxx.db')
+    assert backup_service.nome_valido(nome, backup_service.PADRAO_FICHEIRO)
+
+
+def test_gerar_nome_prefixo_tasks():
+    """_gerar_nome(prefixo='tasks') gera nome com prefixo tasks."""
+    agora = datetime(2026, 12, 8, 3, 30, 0, tzinfo=timezone.utc)
+    nome = backup_service._gerar_nome(agora=agora, prefixo='tasks')
+    assert nome.startswith('tasks-')
+    assert len(nome) == len('tasks-YYYYMMDDTHHMMSSZ-xxxxxxxx.db')
+    assert backup_service.nome_valido(nome, backup_service.PADRAO_FICHEIRO_TASKS)
+
+
+def test_criar_backup_tasks_db_usa_prefixo_tasks(origem, destino):
+    """criar_backup(prefixo='tasks') gera ficheiro tasks-*.db."""
+    resultado = backup_service.criar_backup(
+        origem=origem, destino_dir=destino, prefixo='tasks')
+    assert resultado.sucesso is True
+    assert resultado.nome.startswith('tasks-')
+    assert backup_service.nome_valido_tasks(resultado.nome)
+    assert os.path.exists(resultado.caminho)
+
+
+def test_executar_backup_encaminha_prefixo(origem, destino, monkeypatch):
+    """executar_backup() encaminha prefixo para criar_backup()."""
+    chamados = []
+
+    def mock_criar(origem, destino_dir, agora, prefixo='pipe'):
+        chamados.append(prefixo)
+        return backup_service.ResultadoBackup(
+            sucesso=True, nome=f'{prefixo}-20261208T033000Z-aaaaaaaa.db',
+            caminho=os.path.join(destino_dir, f'{prefixo}-20261208T033000Z-aaaaaaaa.db'),
+            tamanho_bytes=100, sha256='x', integridade='ok', tabelas=['t'])
+
+    monkeypatch.setattr(backup_service, 'criar_backup', mock_criar)
+    monkeypatch.setattr(backup_service, 'testar_restauro',
+                        lambda *a, **k: backup_service.ResultadoRestauro(True, 'ok', ['t']))
+
+    backup_service.executar_backup(origem=origem, destino_dir=destino, prefixo='tasks')
+
+    assert chamados == ['tasks']
+
+
+def test_destino_tasks_padrao_respeita_env(tmp_path, monkeypatch):
+    """destino_tasks_padrao() respeita PIPE_BACKUP_TASKS_DIR."""
+    monkeypatch.setenv('PIPE_BACKUP_TASKS_DIR', '/custom/tasks/backups')
+    assert backup_service.destino_tasks_padrao() == '/custom/tasks/backups'
+
+
+def test_destino_tasks_padrao_fallback(monkeypatch, tmp_path):
+    """Sem PIPE_BACKUP_TASKS_DIR, usa destino_padrao()/tasks."""
+    monkeypatch.delenv('PIPE_BACKUP_TASKS_DIR', raising=False)
+    monkeypatch.setenv('PIPE_BACKUP_DIR', str(tmp_path / 'backups'))
+    # Reimportar para recarregar config
+    import importlib
+    importlib.reload(backup_service)
+    assert backup_service.destino_tasks_padrao() == str(tmp_path / 'backups' / 'tasks')
+
+
+def test_origem_tasks_padrao_resolve_uri(tmp_path, monkeypatch):
+    """origem_tasks_padrao() resolve TASKS_DATABASE_URI."""
+    monkeypatch.delenv('PIPE_BACKUP_TASKS_DB_PATH', raising=False)
+    monkeypatch.setenv('TASKS_DATABASE_URI', f'sqlite:///{tmp_path}/tasks.db')
+    import importlib
+    importlib.reload(backup_service)
+    assert backup_service.origem_tasks_padrao() == str(tmp_path / 'tasks.db')
+
+
+def test_origem_tasks_padrao_rejeita_memoria(monkeypatch):
+    """origem_tasks_padrao() rejeita BD em memória."""
+    monkeypatch.delenv('PIPE_BACKUP_TASKS_DB_PATH', raising=False)
+    monkeypatch.setenv('TASKS_DATABASE_URI', 'sqlite:///:memory:')
+    import importlib
+    importlib.reload(backup_service)
+    with pytest.raises(backup_service.ErroBackup, match='memória'):
+        backup_service.origem_tasks_padrao()
+
+
+def test_limites_tasks_padrao_valores_padrao(monkeypatch):
+    """limites_tasks_padrao() retorna defaults 7/4/6."""
+    for var in ['PIPE_BACKUP_TASKS_DIARIOS', 'PIPE_BACKUP_TASKS_SEMANAS', 'PIPE_BACKUP_TASKS_MESES']:
+        monkeypatch.delenv(var, raising=False)
+    import importlib
+    importlib.reload(backup_service)
+    limites = backup_service.limites_tasks_padrao()
+    assert limites.diarios == 7
+    assert limites.semanas == 4
+    assert limites.meses == 6
 
 
 def _modo_journal(caminho):

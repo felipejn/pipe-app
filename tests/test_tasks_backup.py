@@ -232,3 +232,167 @@ def test_esquema_tasks_cria_tabela_de_backups(ambiente):
     finally:
         con.close()
     assert 'backup_registo' in tabelas
+
+
+# ── Novos testes para backup_tasks_db ────────────────────────────────────────
+
+def _job_tasks():
+    return importlib.import_module('app.tasks.jobs.backup_tasks_db')
+
+
+def test_tarefa_backup_tasks_registada_com_agendamento_as_0330(ambiente):
+    _app, _uri = ambiente
+    spec = registry.obter_task('backup_tasks_db')
+
+    assert spec.categoria == 'sistema'
+    assert spec.agendamento.tipo == 'diario'
+    assert spec.agendamento.parametros == {'hora': 3, 'minuto': 30}
+    assert spec.tentativas_max == 1
+    assert spec.timeout_s >= 300
+
+
+def test_backup_tasks_completo_regista_historico(ambiente, tmp_path):
+    app, uri = ambiente
+    # Configurar tasks.db separado
+    tasks_db = str(tmp_path / 'tasks.db')
+    import sqlite3
+    con = sqlite3.connect(tasks_db)
+    con.execute('CREATE TABLE test (id INTEGER PRIMARY KEY, v TEXT)')
+    con.execute("INSERT INTO test (v) VALUES ('tasks-data')")
+    con.commit()
+    con.close()
+
+    app.config['TASKS_DATABASE_URI'] = f'sqlite:///{tasks_db}'
+    app.config['PIPE_BACKUP_TASKS_DB_PATH'] = tasks_db
+    app.config['PIPE_BACKUP_TASKS_DIR'] = str(tmp_path / 'backups' / 'tasks')
+    app.config['PIPE_BACKUP_TASKS_DIARIOS'] = 7
+    app.config['PIPE_BACKUP_TASKS_SEMANAS'] = 4
+    app.config['PIPE_BACKUP_TASKS_MESES'] = 6
+
+    models.limpar_cache()
+    models.criar_esquema(app.config['TASKS_DATABASE_URI'])
+
+    with app.app_context():
+        mensagem = _job_tasks().executar_backup_tasks_db()
+
+    assert 'Backup' in mensagem
+    with models.obter_sessao(uri) as sessao:
+        registos = sessao.query(models.BackupRegisto).filter(
+            models.BackupRegisto.ficheiro.like('tasks-%')).all()
+        assert len(registos) == 1
+        registo = registos[0]
+        assert registo.estado_criacao == 'sucesso'
+        assert registo.integridade == 'ok'
+        assert registo.restauro == 'ok'
+        assert registo.valido is True
+        assert registo.tamanho_bytes > 0
+        assert registo.sha256
+        assert 'test' in registo.tabelas_json
+        assert os.path.exists(registo.caminho)
+        assert registo.ficheiro.startswith('tasks-')
+
+
+def test_backup_tasks_falha_fica_registada_e_propagada(ambiente, tmp_path):
+    app, uri = ambiente
+    app.config['PIPE_BACKUP_TASKS_DB_PATH'] = str(tmp_path / 'ausente.db')
+
+    with app.app_context():
+        with pytest.raises(backup_service.ErroBackup):
+            _job_tasks().executar_backup_tasks_db()
+
+    with models.obter_sessao(uri) as sessao:
+        registo = sessao.query(models.BackupRegisto).one()
+        assert registo.estado_criacao == 'falha'
+        assert registo.valido is False
+        assert registo.erro
+
+
+def test_backup_tasks_retencao_corre_apenas_depois_de_backup_valido(ambiente, monkeypatch, tmp_path):
+    app, _uri = ambiente
+    tasks_db = str(tmp_path / 'tasks.db')
+    import sqlite3
+    con = sqlite3.connect(tasks_db)
+    con.execute('CREATE TABLE test (id INTEGER PRIMARY KEY)')
+    con.commit()
+    con.close()
+
+    app.config['PIPE_BACKUP_TASKS_DB_PATH'] = tasks_db
+    app.config['PIPE_BACKUP_TASKS_DIR'] = str(tmp_path / 'backups' / 'tasks')
+
+    chamadas = []
+
+    def retencao(*args, **kwargs):
+        chamadas.append(True)
+        return backup_service.PlanoRetencao(
+            manter=[], eliminar=[], ignorados=[], erros=[],
+            eliminados=[], dry_run=False)
+
+    monkeypatch.setattr(_job_tasks().backup_service, 'aplicar_retencao', retencao)
+    with app.app_context():
+        _job_tasks().executar_backup_tasks_db()
+    assert chamadas == [True]
+
+    # Com falha no backup, retenção não é chamada
+    app.config['PIPE_BACKUP_TASKS_DB_PATH'] = str(tmp_path / 'ausente.db')
+    with app.app_context():
+        with pytest.raises(backup_service.ErroBackup):
+            _job_tasks().executar_backup_tasks_db()
+    assert chamadas == [True]
+
+
+def test_backup_tasks_falha_retencao_nao_invalida_backup(ambiente, monkeypatch, tmp_path):
+    app, uri = ambiente
+    tasks_db = str(tmp_path / 'tasks.db')
+    import sqlite3
+    con = sqlite3.connect(tasks_db)
+    con.execute('CREATE TABLE test (id INTEGER PRIMARY KEY)')
+    con.commit()
+    con.close()
+
+    app.config['PIPE_BACKUP_TASKS_DB_PATH'] = tasks_db
+    app.config['PIPE_BACKUP_TASKS_DIR'] = str(tmp_path / 'backups' / 'tasks')
+
+    def retencao(*_args, **_kwargs):
+        raise OSError('disco indisponível')
+
+    monkeypatch.setattr(_job_tasks().backup_service, 'aplicar_retencao', retencao)
+    with app.app_context():
+        mensagem = _job_tasks().executar_backup_tasks_db()
+
+    assert 'Backup' in mensagem
+    with models.obter_sessao(uri) as sessao:
+        registo = sessao.query(models.BackupRegisto).filter(
+            models.BackupRegisto.ficheiro.like('tasks-%')).one()
+        assert registo.valido is True
+        assert registo.retencao == 'falha'
+        assert 'disco indisponível' in registo.retencao_detalhe
+
+
+def test_executor_executa_backup_tasks_desarmado_categoria_sistema(ambiente, tmp_path):
+    """Com PIPE_TASKS_ARMADO=0, tarefa categoria sistema (backup_tasks) executa."""
+    app, uri = ambiente
+    tasks_db = str(tmp_path / 'tasks.db')
+    import sqlite3
+    con = sqlite3.connect(tasks_db)
+    con.execute('CREATE TABLE test (id INTEGER PRIMARY KEY)')
+    con.commit()
+    con.close()
+
+    app.config['TASKS_DATABASE_URI'] = f'sqlite:///{tasks_db}'
+    app.config['PIPE_BACKUP_TASKS_DB_PATH'] = tasks_db
+    app.config['PIPE_BACKUP_TASKS_DIR'] = str(tmp_path / 'backups' / 'tasks')
+    models.limpar_cache()
+    models.criar_esquema(app.config['TASKS_DATABASE_URI'])
+    registry.limpar_registo()
+    registry.descobrir()
+
+    with app.app_context():
+        resultado = Executor(uri).executar('backup_tasks_db')
+
+    assert resultado.estado == 'sucesso'
+    assert resultado.execucao_id is not None
+    with models.obter_sessao(uri) as sessao:
+        run = sessao.get(models.TaskRun, resultado.execucao_id)
+        assert run.estado == 'sucesso'
+        assert sessao.query(models.BackupRegisto).filter(
+            models.BackupRegisto.ficheiro.like('tasks-%')).count() == 1

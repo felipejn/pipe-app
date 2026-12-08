@@ -1,6 +1,8 @@
 """Política de retenção GFS — sem apagar nada fora do sistema de backups."""
 import hashlib
 import os
+import pytest
+import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from app.services import backup_service
@@ -213,3 +215,154 @@ def test_limites_configuraveis(tmp_path):
     # por isso não acrescenta cópias extra.
     assert len(plano.manter) == 2
     assert len(plano.eliminar) == 8
+
+
+# ── Novos testes de isolamento de retenção pipe vs tasks ────────────────────
+
+def _registo_tasks(pasta, quando, indice, valido=True, sha=None):
+    nome = 'tasks-{}Z-{:08x}.db'.format(
+        quando.strftime('%Y%m%dT%H%M%S'), indice)
+    caminho = os.path.join(pasta, nome)
+    _criar_bd(caminho)
+    return backup_service.RegistoBackup(
+        nome=nome, criado_em=quando, sha256=sha or _sha(caminho),
+        valido=valido)
+
+
+def _diarios_tasks(pasta, inicio, dias):
+    return [_registo_tasks(pasta, inicio + timedelta(days=i), i)
+            for i in range(dias)]
+
+
+def test_aplicar_retencao_isolada_pipe(tmp_path):
+    """Retenção pipe em diretório próprio não afeta tasks-*."""
+    pasta_pipe = str(tmp_path / 'backups')
+    pasta_tasks = str(tmp_path / 'backups' / 'tasks')
+    os.makedirs(pasta_pipe)
+    os.makedirs(pasta_tasks)
+    inicio = datetime(2026, 11, 1, 3, 0, tzinfo=TZ)
+    registos_pipe = _diarios(pasta_pipe, inicio, 20)
+    registos_tasks = _diarios_tasks(pasta_tasks, inicio, 20)
+    agora = datetime(2026, 11, 20, 3, 0, tzinfo=TZ)
+
+    # Retenção pipe no diretório de pipe
+    plano = backup_service.aplicar_retencao(
+        pasta_pipe, registos_pipe, limites=LIMITES, agora=agora)
+
+    # Deve manter 15 pipe (14 diários + 1 semanal)
+    nomes_manter = {m.nome for m in plano.manter}
+    assert all(n.startswith('pipe-') for n in nomes_manter)
+    assert len(nomes_manter) == 15
+
+    # Ficheiros tasks no seu próprio diretório ficam intactos
+    assert len(os.listdir(pasta_tasks)) == 20
+
+
+def test_aplicar_retencao_isolada_tasks(tmp_path):
+    """Retenção tasks em diretório próprio não afeta pipe-*."""
+    pasta_pipe = str(tmp_path / 'backups')
+    pasta_tasks = str(tmp_path / 'backups' / 'tasks')
+    os.makedirs(pasta_pipe)
+    os.makedirs(pasta_tasks)
+    inicio = datetime(2026, 11, 1, 3, 0, tzinfo=TZ)
+    registos_pipe = _diarios(pasta_pipe, inicio, 20)
+    registos_tasks = _diarios_tasks(pasta_tasks, inicio, 20)
+    agora = datetime(2026, 11, 20, 3, 0, tzinfo=TZ)
+    limites_tasks = backup_service.LimitesRetencao(diarios=7, semanas=4, meses=6)
+
+    # Retenção tasks no diretório de tasks
+    plano = backup_service.aplicar_retencao(
+        pasta_tasks, registos_tasks, limites=limites_tasks, agora=agora)
+
+    # Com 20 dias, limites 7/4/6: mantém 7 diários + 2 semanais extras = 9
+    nomes_manter = {m.nome for m in plano.manter}
+    assert all(n.startswith('tasks-') for n in nomes_manter)
+    assert len(nomes_manter) == 9
+
+    # Ficheiros pipe no seu próprio diretório ficam intactos (>= 20, pode haver lock)
+    assert len(os.listdir(pasta_pipe)) >= 20
+
+
+def test_backup_tasks_db_falha_origem_inexistente(tmp_path):
+    """Backup de tasks.db inexistente falha com ErroBackup."""
+    with pytest.raises(backup_service.ErroBackup, match='não existe'):
+        backup_service.criar_backup(
+            origem=str(tmp_path / 'ausente.db'),
+            destino_dir=str(tmp_path / 'backups'),
+            prefixo='tasks')
+
+
+def test_backup_tasks_db_falha_integridade(tmp_path, monkeypatch):
+    """Falha na verificação de integridade aborta backup."""
+    origem = _criar_bd(str(tmp_path / 'tasks.db'))
+    destino = str(tmp_path / 'backups')
+
+    def integridade_falha(_caminho):
+        return False, 'corrompido', []
+
+    monkeypatch.setattr(backup_service, '_integridade', integridade_falha)
+
+    with pytest.raises(backup_service.ErroBackup, match='integridade'):
+        backup_service.criar_backup(origem=origem, destino_dir=destino, prefixo='tasks')
+
+
+def test_backup_tasks_db_falha_restauro(tmp_path, monkeypatch):
+    """Falha no teste de restauro invalida backup."""
+    origem = _criar_bd(str(tmp_path / 'tasks.db'))
+    destino = str(tmp_path / 'backups')
+
+    def restauro_falha(*_args, **_kwargs):
+        return backup_service.ResultadoRestauro(False, 'falha restauro', [])
+
+    monkeypatch.setattr(backup_service, 'testar_restauro', restauro_falha)
+
+    resultado = backup_service.executar_backup(
+        origem=origem, destino_dir=destino, prefixo='tasks')
+
+    assert resultado.sucesso is False
+    assert resultado.restauro == 'falha'
+
+
+def test_backup_tasks_db_falha_retencao_nao_invalida_backup(tmp_path, monkeypatch):
+    """Falha na retenção não invalida o backup já criado."""
+    origem = _criar_bd(str(tmp_path / 'tasks.db'))
+    destino = str(tmp_path / 'backups')
+
+    def retencao_falha(*_args, **_kwargs):
+        raise OSError('disco indisponível')
+
+    monkeypatch.setattr(backup_service, 'aplicar_retencao', retencao_falha)
+
+    resultado = backup_service.executar_backup(
+        origem=origem, destino_dir=destino, prefixo='tasks')
+
+    assert resultado.sucesso is True
+    assert resultado.restauro == 'ok'
+    assert os.path.exists(resultado.caminho)
+
+
+def test_backup_tasks_db_sqlite_wal(tmp_path):
+    """tasks.db em WAL mode faz backup íntegro e restauro ok."""
+    origem = str(tmp_path / 'tasks-wal.db')
+    con = sqlite3.connect(origem)
+    con.execute('PRAGMA journal_mode=WAL')
+    con.execute('CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)')
+    con.execute("INSERT INTO t (v) VALUES ('wal-test')")
+    con.commit()
+    assert con.execute('PRAGMA journal_mode').fetchone()[0] == 'wal'
+    con.close()
+
+    destino = str(tmp_path / 'backups')
+    resultado = backup_service.executar_backup(
+        origem=origem, destino_dir=destino, prefixo='tasks')
+
+    assert resultado.sucesso is True
+    assert resultado.integridade == 'ok'
+    assert resultado.restauro == 'ok'
+
+    # Verificar que o restauro tem os dados
+    con_rest = sqlite3.connect(resultado.caminho)
+    try:
+        assert con_rest.execute("SELECT v FROM t").fetchone()[0] == 'wal-test'
+    finally:
+        con_rest.close()
