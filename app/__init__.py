@@ -2,6 +2,7 @@ import os
 import secrets
 from datetime import timedelta
 from flask import Flask, app
+from sqlalchemy import event
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, current_user
 from flask_wtf.csrf import CSRFProtect
@@ -11,6 +12,13 @@ from app.extensions import limiter, migrate
 from config import config, BASE_DIR
 
 db = SQLAlchemy()
+
+
+def _activar_foreign_keys_sqlite(dbapi_connection, connection_record):
+    """Activa FKs apenas nas ligações SQLite da engine funcional."""
+    cursor = dbapi_connection.cursor()
+    cursor.execute('PRAGMA foreign_keys=ON')
+    cursor.close()
 login_manager = LoginManager()
 csrf = CSRFProtect()
 
@@ -57,7 +65,13 @@ def create_app(config_name='default'):
 
     # Inicializar extensões
     db.init_app(app)
+    if app.config['SQLALCHEMY_DATABASE_URI'].startswith('sqlite:'):
+        with app.app_context():
+            engine_principal = db.engine
+        if not event.contains(engine_principal, 'connect', _activar_foreign_keys_sqlite):
+            event.listen(engine_principal, 'connect', _activar_foreign_keys_sqlite)
     migrate.init_app(app, db, render_as_batch=True)
+    from app.inventario import models as _inventario_models  # noqa: F401
     login_manager.init_app(app)
     csrf.init_app(app)
 

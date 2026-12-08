@@ -6,6 +6,15 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+## Desenvolvimento do módulo Inventário — 2026-12-08
+
+**Fundação de dados**
+- Criados os modelos Categoria, Produto, Variante e Movimento, bem como a tabela técnica persistente da sequência de SKU.
+- Integridade referencial e isolamento por utilizador com FKs compostas; índices únicos parciais cobrem as quatro combinações de tamanho/cor, incluindo valores NULL, e constraints validam os dados.
+- Custos, preços, quantidades e stock mínimo são armazenados como inteiros escalados e expostos como `Decimal`; valores inválidos, floats e precisão excessiva são rejeitados.
+- Migration criada e testada numa base de dados isolada; testes específicos cobrem modelos, integridade e decimais.
+- Listener SQLite limitado à engine principal da aplicação; configuração própria da BD de tarefas preservada. Fixture de Euromilhões corrigida para criar os utilizadores referenciados.
+
 ## [v1.8.57] — 2026-12-08
 Correções de deploy no home server e job automático de backup da tasks.db.
 

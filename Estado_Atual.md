@@ -1,5 +1,26 @@
 # PIPE — Estado Actual do Projecto — v1.8.57
 
+## Módulo Inventário — fundação de dados (2026-12-08)
+
+**Concluído**
+- Fundação dos modelos Categoria, Produto, Variante e Movimento e tabela técnica de sequência SKU.
+- Migration `99dac0140595` criada e validada em base isolada com upgrade, downgrade e novo upgrade; ainda não aplicada à base de dados de produção.
+- Testes de modelos, integridade referencial entre utilizadores, índices parciais e precisão decimal.
+- Listener `foreign_keys` registado exclusivamente na engine SQLite principal; a BD de tarefas mantém a configuração própria. Fixture Euromilhões prepara os utilizadores necessários.
+
+**Por implementar**
+- Camada de serviços e regras de negócio.
+- Gestão de categorias, produtos e variantes.
+- Movimentos de stock e cálculo de existências.
+- Rotas e interface.
+- Testes funcionais e de integração das operações.
+
+**Validação conhecida**
+- Após revisão corretiva: 1.100 testes passaram, 29 falharam e 1 foi ignorado. As 28 falhas de base já existiam antes da Tarefa 1.
+- `test_tasks_executor.py::test_timeout_na_ultima_tentativa_e_falha` falhou numa execução da suite, passou em três execuções isoladas; causa não determinada. Não está classificada como regressão confirmada.
+- Suite específica de Euromilhões passou após corrigir a preparação dos utilizadores.
+- O módulo Inventário permanece apenas na camada de dados; serviços, rotas e interface não estão implementados.
+
 ## Versão v1.8.57 — 2026-12-08
 
 - Correções de deploy no home server: `app/tasks/models.py` ganha `from __future__ import annotations` após o docstring do módulo (PEP 563), resolvendo `NameError` na referência avançada `TaskQueue` que impedia o arranque do worker na imagem rebuildada; `docker-compose.yml` define imagens distintas `pipe:web` e `pipe:worker` por serviço, permitindo build/rollback independentes no home server (não afeta o PythonAnywhere).

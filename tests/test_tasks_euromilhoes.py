@@ -346,9 +346,15 @@ def _criar_jogo_funcional(app, user_id, data_sorteio, *, numeros='1,2,3,4,5',
                           estrelas='1,2'):
     """Cria um Jogo na BD funcional dentro de contexto da app."""
     from app import db
+    from app.auth.models import User
     from app.euromilhoes.models import Jogo
     with app.app_context():
         db.create_all()
+        if db.session.get(User, user_id) is None:
+            db.session.add(User(id=user_id, username=f'euro-{user_id}',
+                                email=f'euro-{user_id}@example.test',
+                                password_hash='test'))
+            db.session.flush()
         jogo = Jogo(user_id=user_id, data_sorteio=data_sorteio,
                     numeros=numeros, estrelas=estrelas)
         db.session.add(jogo)
