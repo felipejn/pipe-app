@@ -63,6 +63,16 @@ def create_app(config_name='default'):
             r"/passwords/api/csrf-token": {"origins": _cofre_origins, "supports_credentials": True},
         })
 
+    # A engine funcional usa cinco segundos para aguardar locks SQLite.
+    # A BD de tarefas cria a sua própria engine e mantém as PRAGMAs/opções
+    # definidas em app.tasks.models, sem herdar esta configuração.
+    if app.config['SQLALCHEMY_DATABASE_URI'].startswith('sqlite:'):
+        opcoes_engine = dict(app.config.get('SQLALCHEMY_ENGINE_OPTIONS') or {})
+        argumentos_ligacao = dict(opcoes_engine.get('connect_args') or {})
+        argumentos_ligacao['timeout'] = 5
+        opcoes_engine['connect_args'] = argumentos_ligacao
+        app.config['SQLALCHEMY_ENGINE_OPTIONS'] = opcoes_engine
+
     # Inicializar extensões
     db.init_app(app)
     if app.config['SQLALCHEMY_DATABASE_URI'].startswith('sqlite:'):

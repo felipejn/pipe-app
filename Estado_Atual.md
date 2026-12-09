@@ -1,25 +1,31 @@
-# PIPE — Estado Actual do Projecto — v1.8.57
+# PIPE — Estado Actual do Projecto — v1.8.58
 
-## Módulo Inventário — fundação de dados (2026-12-08)
+## Módulo Inventário — fundação de dados e serviços (2026-12-09)
 
 **Concluído**
-- Fundação dos modelos Categoria, Produto, Variante e Movimento e tabela técnica de sequência SKU.
-- Migration `99dac0140595` criada e validada em base isolada com upgrade, downgrade e novo upgrade; ainda não aplicada à base de dados de produção.
-- Testes de modelos, integridade referencial entre utilizadores, índices parciais e precisão decimal.
-- Listener `foreign_keys` registado exclusivamente na engine SQLite principal; a BD de tarefas mantém a configuração própria. Fixture Euromilhões prepara os utilizadores necessários.
+- Tarefa 1: modelos Categoria, Produto, Variante e Movimento, tabela de sequência SKU e migration `99dac0140595`, validada em base isolada; não aplicada à BD de produção.
+- Tarefa 2: serviços de categorias, produtos e variantes; geração transaccional de SKU; operações de stock, movimentos imutáveis, arquivo e herança de custo/preço.
+- Escritas usam sessões SQLAlchemy independentes, `BEGIN IMMEDIATE`, um commit e rollback em caso de erro. Timeout SQLite de cinco segundos aplicado apenas à engine principal.
+- Valores decimais persistidos como inteiros escalados e expostos como `Decimal`; integridade por utilizador reforçada por validações, FKs compostas e índices únicos parciais.
+- Auditoria técnica da Tarefa 2 aprovada com ressalvas: clarificar a aceitação de SKU manual igual a `proximo_numero`; reforçar a cobertura dos limites de SKU e das garantias transaccionais/concorrentes.
 
 **Por implementar**
-- Camada de serviços e regras de negócio.
-- Gestão de categorias, produtos e variantes.
-- Movimentos de stock e cálculo de existências.
-- Rotas e interface.
-- Testes funcionais e de integração das operações.
+- Rotas, formulários, templates e interface do Inventário.
+- Exportação CSV, histórico paginado e restante âmbito das tarefas seguintes do plano.
 
 **Validação conhecida**
-- Após revisão corretiva: 1.100 testes passaram, 29 falharam e 1 foi ignorado. As 28 falhas de base já existiam antes da Tarefa 1.
-- `test_tasks_executor.py::test_timeout_na_ultima_tentativa_e_falha` falhou numa execução da suite, passou em três execuções isoladas; causa não determinada. Não está classificada como regressão confirmada.
-- Suite específica de Euromilhões passou após corrigir a preparação dos utilizadores.
-- O módulo Inventário permanece apenas na camada de dados; serviços, rotas e interface não estão implementados.
+- Testes focados do Inventário: 57 passaram (serviços, modelos, integridade e decimais); 479 avisos.
+- O relatório da Tarefa 2 regista suite completa final 1.129 aprovados, 28 falhados e 1 ignorado. Os relatórios anteriores da Tarefa 1 registam 1.100/29/1, pelo que a diferença e a identidade das falhas completas permanecem inconclusivas sem outputs brutos comparáveis.
+- A auditoria não encontrou falhas confirmadas de stock negativo concorrente, reutilização persistente de SKU, isolamento por utilizador ou gestão das sessões.
+- `test_tasks_executor.py::test_timeout_na_ultima_tentativa_e_falha` falhou numa execução anterior e passou em três execuções isoladas; causa não determinada.
+- A migration do Inventário continua por aplicar em produção.
+
+## Versão v1.8.58 — 2026-12-09
+
+- Concluídas as Tarefas 1 e 2 do módulo Inventário: fundação de dados e serviços de domínio para categorias, produtos, variantes, SKU, stock e movimentos. A migration `99dac0140595` foi validada apenas em ambiente isolado e continua por aplicar em produção.
+- A auditoria técnica da Tarefa 2 foi aprovada com ressalvas. A implementação usa sessões independentes e `BEGIN IMMEDIATE`; stock usa inteiros escalados e `Decimal`; os 57 testes focados passaram. Clarificar a política para SKU manual igual a `proximo_numero` e reforçar testes de limites e concorrência.
+- Suite completa reportada pela Tarefa 2: 1.129 aprovados, 28 falhados, 1 ignorado. A execução anterior registada na revisão da Tarefa 1 foi 1.100/29/1; sem outputs brutos, a diferença não pode ser atribuída com segurança.
+- Não foram implementadas rotas, formulários ou interface. No PythonAnywhere, deploy de código requer `git pull` e Reload da aplicação web. No home server, requer `git pull` e `docker compose up -d --build pipe`. Sem migration para a Tarefa 2.
 
 ## Versão v1.8.57 — 2026-12-08
 

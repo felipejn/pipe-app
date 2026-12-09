@@ -15,6 +15,27 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 - Migration criada e testada numa base de dados isolada; testes específicos cobrem modelos, integridade e decimais.
 - Listener SQLite limitado à engine principal da aplicação; configuração própria da BD de tarefas preservada. Fixture de Euromilhões corrigida para criar os utilizadores referenciados.
 
+## [v1.8.58] — 2026-12-09
+Concluídas as Tarefas 1 e 2 do módulo Inventário: fundação de dados e camada de serviços, sem rotas ou interface.
+
+**Adicionado**
+- Serviços de domínio para criar, listar, editar, arquivar, reactivar e eliminar categorias, produtos e variantes, com isolamento por `user_id` e validação das relações.
+- Geração de SKU `SPZ-` transaccional e persistente, criação de variantes em lote atómica e preservação da sequência após eliminações.
+- Registo de entradas, saídas e ajustes de stock; agregações com inteiros escalados e `Decimal`; movimentos imutáveis e arquivo quando existe histórico.
+- Timeout SQLite de cinco segundos na engine funcional principal, sem alterar a engine separada de tarefas.
+- Relatórios técnicos da Tarefa 2 e da auditoria, incluindo limites de cobertura e reconciliação inconclusiva dos resultados históricos da suite completa.
+
+**Validação**
+- Testes focados do Inventário — 57 passaram (serviços, modelos, integridade e decimais); 479 avisos.
+- A suite completa final comunicada no relatório da Tarefa 2 foi 1.129 aprovados, 28 falhados e 1 ignorado. A execução anterior registada na revisão da Tarefa 1 foi 1.100/29/1; sem outputs brutos, não é possível determinar a origem da diferença.
+- Auditoria técnica aprovada com ressalvas: clarificar a aceitação de SKU manual igual a `proximo_numero` e ampliar testes de limites e concorrência.
+- Sem alterações de esquema nesta tarefa; a migration `99dac0140595` continua por aplicar em produção.
+
+**Notas de deploy**
+- PythonAnywhere: `git pull` e Reload da aplicação web.
+- Home server: `git pull` e `docker compose up -d --build pipe`.
+- Não executar migration para esta entrega.
+
 ## [v1.8.57] — 2026-12-08
 Correções de deploy no home server e job automático de backup da tasks.db.
 
