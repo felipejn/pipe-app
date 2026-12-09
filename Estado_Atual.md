@@ -1,24 +1,33 @@
-# PIPE — Estado Actual do Projecto — v1.8.58
+# PIPE — Estado Actual do Projecto — v1.8.59
 
-## Módulo Inventário — fundação de dados e serviços (2026-12-09)
+## Módulo Inventário — fundação, serviços e formulários (2026-12-09)
 
 **Concluído**
 - Tarefa 1: modelos Categoria, Produto, Variante e Movimento, tabela de sequência SKU e migration `99dac0140595`, validada em base isolada; não aplicada à BD de produção.
 - Tarefa 2: serviços de categorias, produtos e variantes; geração transaccional de SKU; operações de stock, movimentos imutáveis, arquivo e herança de custo/preço.
+- Tarefa 3: formulários WTForms `CategoriaForm`, `ProdutoForm`, `VarianteForm`, `MovimentoForm` e `VarianteLoteForm`; validação de limites, escolhas, CSRF, decimais e data do movimento. Descrição do produto limitada a 2.000 caracteres; lotes limitados a 10 valores por eixo (máximo 100 combinações).
 - Escritas usam sessões SQLAlchemy independentes, `BEGIN IMMEDIATE`, um commit e rollback em caso de erro. Timeout SQLite de cinco segundos aplicado apenas à engine principal.
 - Valores decimais persistidos como inteiros escalados e expostos como `Decimal`; integridade por utilizador reforçada por validações, FKs compostas e índices únicos parciais.
 - Auditoria técnica da Tarefa 2 aprovada com ressalvas: clarificar a aceitação de SKU manual igual a `proximo_numero`; reforçar a cobertura dos limites de SKU e das garantias transaccionais/concorrentes.
 
 **Por implementar**
-- Rotas, formulários, templates e interface do Inventário.
+- Rotas, templates e interface do Inventário.
 - Exportação CSV, histórico paginado e restante âmbito das tarefas seguintes do plano.
 
 **Validação conhecida**
-- Testes focados do Inventário: 57 passaram (serviços, modelos, integridade e decimais); 479 avisos.
+- Testes dos formulários: 71 passaram; 72 avisos.
+- Suite integrada do Inventário (formulários, modelos, integridade, decimais e serviços): 128 passaram; 550 avisos.
 - O relatório da Tarefa 2 regista suite completa final 1.129 aprovados, 28 falhados e 1 ignorado. Os relatórios anteriores da Tarefa 1 registam 1.100/29/1, pelo que a diferença e a identidade das falhas completas permanecem inconclusivas sem outputs brutos comparáveis.
 - A auditoria não encontrou falhas confirmadas de stock negativo concorrente, reutilização persistente de SKU, isolamento por utilizador ou gestão das sessões.
 - `test_tasks_executor.py::test_timeout_na_ultima_tentativa_e_falha` falhou numa execução anterior e passou em três execuções isoladas; causa não determinada.
 - A migration do Inventário continua por aplicar em produção.
+
+## Versão v1.8.59 — 2026-12-09
+
+- Concluída e aprovada a Tarefa 3 do Inventário: formulários WTForms para categorias, produtos, variantes, movimentos e criação em lote. Validação mantém custos, preços e quantidades em `Decimal`, verifica precisão/sinal, choices e sentido condicional; `data_movimento` é opcional e delega o default UTC no serviço.
+- Descrição do produto limitada a 2.000 caracteres. O lote aceita no máximo 10 tamanhos e 10 cores (até 100 combinações). SKU vazio permite geração automática na criação; a futura rota de edição deve omitir a chave `sku` quando vazia para preservar o SKU actual.
+- Testes focados dos formulários: 71 passaram, 72 avisos. Suite integrada do Inventário: 128 passaram, 550 avisos. A revisão independente não encontrou defeitos funcionais confirmados; as lacunas de cobertura identificadas foram complementadas.
+- Não foram criadas rotas, templates, interface ou alterações de esquema. Sem migration ou dependências novas. Deploy de código: PythonAnywhere `git pull` + Reload; home server `git pull` + `docker compose up -d --build pipe`.
 
 ## Versão v1.8.58 — 2026-12-09
 

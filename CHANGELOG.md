@@ -15,6 +15,26 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 - Migration criada e testada numa base de dados isolada; testes específicos cobrem modelos, integridade e decimais.
 - Listener SQLite limitado à engine principal da aplicação; configuração própria da BD de tarefas preservada. Fixture de Euromilhões corrigida para criar os utilizadores referenciados.
 
+## [v1.8.59] — 2026-12-09
+Concluída a Tarefa 3 do módulo Inventário: formulários WTForms, sem rotas ou interface.
+
+**Adicionado**
+- `CategoriaForm`, `ProdutoForm`, `VarianteForm`, `MovimentoForm` e `VarianteLoteForm` em `app/inventario/forms.py`, com CSRF através de `FlaskForm`.
+- Validação de nomes e limites de colunas; descrição do produto até 2.000 caracteres; custos, preços, stock mínimo e quantidades em `Decimal`, com precisão exacta e limites de sinal.
+- Validação dos tipos, motivos e sentido condicional dos movimentos; `data_movimento` opcional com default UTC aplicado pelo serviço quando vazio.
+- Formulário de lote com eixos de tamanho/cor em `FieldList`, até 10 valores por eixo (100 combinações), rejeitando excesso sem truncagem. SKU vazio fica `None` para criação automática; a futura rota de edição deve omitir a chave `sku` quando vazia para preservar o SKU existente.
+- Testes em `tests/test_inventario_forms.py`, incluindo limites de texto, decimais, CSRF, data do movimento, SKU vazio e eixos de lote.
+
+**Validação**
+- Testes focados dos formulários: 71 passaram, 72 avisos.
+- Suite integrada do Inventário (formulários, modelos, integridade, decimais e serviços): 128 passaram, 550 avisos.
+- `python3 -m py_compile` e `git diff --check` sem erros. Os avisos são de APIs/dependências existentes (`Query.get()`, `datetime.utcnow()`) e cache pytest sem permissões de escrita.
+
+**Notas de deploy**
+- Sem alterações de esquema ou dependências; não executar migration.
+- PythonAnywhere: `git pull` + Reload da aplicação web.
+- Home server: `git pull` + `docker compose up -d --build pipe`.
+
 ## [v1.8.58] — 2026-12-09
 Concluídas as Tarefas 1 e 2 do módulo Inventário: fundação de dados e camada de serviços, sem rotas ou interface.
 
