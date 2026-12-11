@@ -81,6 +81,153 @@ def test_produtos_edicao_listagem_referencias_e_precos(contexto):
         services.editar_produto(uid, p.id, preco_padrao=-1)
 
 
+def test_obter_produto_devolve_dto_completo_e_preserva_decimal(contexto):
+    _, uid, _ = contexto
+    categoria = services.criar_categoria(uid, 'Calçado')
+    criado = _produto(
+        uid,
+        nome='Bota',
+        categoria_id=categoria.id,
+        descricao='Bota impermeável',
+        custo_padrao=Decimal('12.3456'),
+        preco_padrao=Decimal('34.50'),
+    )
+
+    produto = services.obter_produto(uid, criado.id)
+
+    assert isinstance(produto, services.ProdutoDTO)
+    assert produto == criado
+    assert produto.id == criado.id
+    assert produto.user_id == uid
+    assert produto.categoria_id == categoria.id
+    assert produto.nome == 'Bota'
+    assert produto.descricao == 'Bota impermeável'
+    assert produto.custo_padrao == Decimal('12.3456')
+    assert produto.preco_padrao == Decimal('34.50')
+    assert isinstance(produto.custo_padrao, Decimal)
+    assert isinstance(produto.preco_padrao, Decimal)
+    assert produto.ativo is True
+    assert produto.arquivado is False
+
+
+def test_obter_produto_oculta_ids_inexistentes_e_de_outro_utilizador(contexto):
+    _, uid, outro_uid = contexto
+    produto = _produto(uid, nome='Privado')
+
+    with pytest.raises(services.NaoEncontrado) as inexistente:
+        services.obter_produto(uid, produto.id + 999)
+    with pytest.raises(services.NaoEncontrado) as alheio:
+        services.obter_produto(outro_uid, produto.id)
+
+    assert str(inexistente.value) == str(alheio.value)
+
+
+@pytest.mark.parametrize('user_id', [None, True, 0, -1, '1'])
+def test_obter_produto_valida_user_id(contexto, user_id):
+    with pytest.raises(services.ValidacaoInventario):
+        services.obter_produto(user_id, 1)
+
+
+def test_obter_produto_permite_consultar_produto_arquivado(contexto):
+    _, uid, _ = contexto
+    criado = _produto(uid, nome='Arquivado')
+    services.arquivar_produto(uid, criado.id)
+
+    produto = services.obter_produto(uid, criado.id)
+
+    assert produto.id == criado.id
+    assert produto.ativo is False
+    assert produto.arquivado is True
+
+
+def test_pesquisar_produtos_sem_filtros_isola_e_ordena_por_nome_e_id(contexto):
+    _, uid, outro_uid = contexto
+    segundo = _produto(uid, nome='Agua')
+    primeiro = _produto(uid, nome='Agua')
+    cafe = _produto(uid, nome='Cafe')
+    _produto(outro_uid, nome='Agua')
+
+    encontrados = services.pesquisar_produtos(uid)
+
+    assert [produto.id for produto in encontrados] == [segundo.id, primeiro.id, cafe.id]
+    assert [produto.nome for produto in encontrados] == ['Agua', 'Agua', 'Cafe']
+    assert all(produto.user_id == uid for produto in encontrados)
+
+
+def test_pesquisar_produtos_por_substring_e_ignora_termo_vazio(contexto):
+    _, uid, _ = contexto
+    produto = _produto(uid, nome='Camiseta vermelha')
+    _produto(uid, nome='Calças azuis')
+
+    assert [item.id for item in services.pesquisar_produtos(uid, termo='  SETA verm  ')] == [produto.id]
+    assert {item.id for item in services.pesquisar_produtos(uid, termo='   ')} == {
+        item.id for item in services.listar_produtos(uid)
+    }
+    assert services.pesquisar_produtos(uid, termo='inexistente') == []
+
+
+@pytest.mark.parametrize(('termo', 'nome_alvo', 'nome_nao_alvo'), [
+    ('abc%def', 'Produto abc%def', 'Produto abcXdef'),
+    ('abc_def', 'Produto abc_def', 'Produto abcXdef'),
+    (r'abc\def', r'Produto abc\def', 'Produto abcXdef'),
+])
+def test_pesquisar_produtos_trata_caracteres_like_como_literais(
+        contexto, termo, nome_alvo, nome_nao_alvo):
+    _, uid, _ = contexto
+    alvo = _produto(uid, nome=nome_alvo)
+    _produto(uid, nome=nome_nao_alvo)
+
+    assert [item.id for item in services.pesquisar_produtos(uid, termo=termo)] == [alvo.id]
+
+
+def test_pesquisar_produtos_filtra_categoria_e_oculta_categoria_alheia(contexto):
+    _, uid, outro_uid = contexto
+    categoria = services.criar_categoria(uid, 'Roupa')
+    categoria_alheia = services.criar_categoria(outro_uid, 'Privada')
+    produto = _produto(uid, nome='T-shirt', categoria_id=categoria.id)
+    _produto(uid, nome='Caneca')
+
+    assert [item.id for item in services.pesquisar_produtos(
+        uid, categoria_id=categoria.id
+    )] == [produto.id]
+    with pytest.raises(services.NaoEncontrado):
+        services.pesquisar_produtos(uid, categoria_id=99999)
+    with pytest.raises(services.NaoEncontrado):
+        services.pesquisar_produtos(uid, categoria_id=categoria_alheia.id)
+
+
+def test_pesquisar_produtos_estados_e_preserva_listar_produtos(contexto):
+    _, uid, _ = contexto
+    activo = _produto(uid, nome='Activo')
+    arquivado = _produto(uid, nome='Arquivado')
+    services.arquivar_produto(uid, arquivado.id)
+
+    assert {item.id for item in services.pesquisar_produtos(uid, estado='todos')} == {
+        activo.id, arquivado.id,
+    }
+    assert [item.id for item in services.pesquisar_produtos(uid, estado='activos')] == [activo.id]
+    assert [item.id for item in services.pesquisar_produtos(uid, estado='arquivados')] == [arquivado.id]
+    assert {item.id for item in services.listar_produtos(uid)} == {activo.id, arquivado.id}
+    assert [item.id for item in services.listar_produtos(
+        uid, incluir_arquivados=False
+    )] == [activo.id]
+
+
+def test_pesquisar_produtos_rejeita_estado_e_categoria_invalidos(contexto):
+    _, uid, _ = contexto
+
+    with pytest.raises(services.ValidacaoInventario):
+        services.pesquisar_produtos(uid, estado='activos-ou-arquivados')
+    with pytest.raises(services.ValidacaoInventario):
+        services.pesquisar_produtos(uid, categoria_id=True)
+    with pytest.raises(services.ValidacaoInventario):
+        services.pesquisar_produtos(uid, categoria_id=0)
+    with pytest.raises(services.ValidacaoInventario):
+        services.pesquisar_produtos(uid, estado=[])
+    with pytest.raises(services.ValidacaoInventario):
+        services.pesquisar_produtos(uid, termo=123)
+
+
 def test_variante_sku_automatico_manual_normalizado_e_sequencia(contexto):
     _, uid, _ = contexto
     p = _produto(uid)

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block titulo %}Categorias — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho">
+        <div>
+            <h1>Categorias</h1>
+            <p class="subtitulo">Organiza os teus produtos por categoria.</p>
+        </div>
+        <a class="btn-primario" href="{{ url_for('inventario.categoria_nova') }}">Nova categoria</a>
+    </header>
+
+    {% if categorias %}
+    <div class="modulos-grid">
+        {% for categoria in categorias %}
+        <article class="cartao-modulo">
+            <div class="modulo-info">
+                <h2>{{ categoria.nome }}</h2>
+                <a class="btn-secundario" href="{{ url_for('inventario.categoria_editar', categoria_id=categoria.id) }}">Editar</a>
+                <form method="post" action="{{ url_for('inventario.categoria_eliminar', categoria_id=categoria.id) }}"
+                      onsubmit="return confirm('Eliminar esta categoria?')">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn-apagar" type="submit">Eliminar</button>
+                </form>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="cartao-modulo">
+        <div class="modulo-info">
+            <h2>Ainda não tens categorias</h2>
+            <p>Cria uma categoria para começares a organizar os teus produtos.</p>
+        </div>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

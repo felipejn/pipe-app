@@ -341,6 +341,12 @@ def eliminar_categoria(user_id, categoria_id):
 
 # ── Produtos ──────────────────────────────────────────────────────────────
 
+def obter_produto(user_id, produto_id):
+    """Devolve o produto do utilizador ou levanta NaoEncontrado."""
+    user_id = _id_utilizador(user_id)
+    return _ler(lambda sessao: _dto_produto(_produto(sessao, user_id, produto_id)))
+
+
 def criar_produto(user_id, *, nome, categoria_id=None, descricao=None,
                   custo_padrao=None, preco_padrao=None):
     user_id = _id_utilizador(user_id)
@@ -392,6 +398,47 @@ def listar_produtos(user_id, *, incluir_arquivados=True):
             stmt = stmt.where(InventarioProduto.ativo.is_(True), InventarioProduto.arquivado.is_(False))
         return [_dto_produto(item) for item in sessao.scalars(stmt.order_by(
             InventarioProduto.nome, InventarioProduto.id)).all()]
+    return _ler(consulta)
+
+
+def pesquisar_produtos(user_id, *, termo=None, categoria_id=None, estado='todos'):
+    """Pesquisa produtos próprios aplicando filtros directamente na BD."""
+    user_id = _id_utilizador(user_id)
+    if estado not in ('todos', 'activos', 'arquivados'):
+        raise ValidacaoInventario('Estado inválido; use todos, activos ou arquivados.')
+    if categoria_id is not None and (
+            isinstance(categoria_id, bool)
+            or not isinstance(categoria_id, int)
+            or categoria_id <= 0):
+        raise ValidacaoInventario('Categoria inválida.')
+    if termo is not None and not isinstance(termo, str):
+        raise ValidacaoInventario('O termo de pesquisa tem de ser texto ou None.')
+
+    termo = termo.strip() if termo is not None else None
+    padrao = None
+    if termo:
+        termo_literal = termo.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+        padrao = f'%{termo_literal}%'
+
+    def consulta(sessao):
+        stmt = select(InventarioProduto).where(
+            InventarioProduto.user_id == user_id
+        )
+        if categoria_id is not None:
+            _categoria(sessao, user_id, categoria_id)
+            stmt = stmt.where(InventarioProduto.categoria_id == categoria_id)
+        if padrao is not None:
+            stmt = stmt.where(InventarioProduto.nome.ilike(padrao, escape='\\'))
+        if estado == 'activos':
+            stmt = stmt.where(
+                InventarioProduto.ativo.is_(True),
+                InventarioProduto.arquivado.is_(False),
+            )
+        elif estado == 'arquivados':
+            stmt = stmt.where(InventarioProduto.arquivado.is_(True))
+        return [_dto_produto(item) for item in sessao.scalars(stmt.order_by(
+            InventarioProduto.nome, InventarioProduto.id)).all()]
+
     return _ler(consulta)
 
 

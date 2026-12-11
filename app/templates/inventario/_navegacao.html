@@ -1,0 +1,12 @@
+<nav class="modulo-nav" aria-label="Navegação do Inventário">
+    <a class="btn-filtro{% if request.endpoint in ('inventario.produtos', 'inventario.produto_novo', 'inventario.produto_detalhe', 'inventario.produto_editar') %} activo{% endif %}"
+       href="{{ url_for('inventario.produtos') }}"
+       {% if request.endpoint in ('inventario.produtos', 'inventario.produto_novo', 'inventario.produto_detalhe', 'inventario.produto_editar') %}aria-current="page"{% endif %}>
+        Produtos
+    </a>
+    <a class="btn-filtro{% if request.endpoint in ('inventario.categorias', 'inventario.categoria_nova', 'inventario.categoria_editar') %} activo{% endif %}"
+       href="{{ url_for('inventario.categorias') }}"
+       {% if request.endpoint in ('inventario.categorias', 'inventario.categoria_nova', 'inventario.categoria_editar') %}aria-current="page"{% endif %}>
+        Categorias
+    </a>
+</nav>

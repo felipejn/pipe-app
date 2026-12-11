@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block titulo %}{{ produto.nome }} — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-pagina-detalhe">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho inventario-detalhe-cabecalho">
+        <div>
+            <p class="subtitulo">Detalhe do produto</p>
+            <h1 class="inventario-titulo-produto">{{ produto.nome }}</h1>
+        </div>
+        <span class="inventario-estado-produto{% if produto.arquivado %} arquivado{% endif %}"
+              aria-label="Estado: {% if produto.arquivado %}arquivado{% elif produto.ativo %}ativo{% else %}inactivo{% endif %}">
+            {% if produto.arquivado %}Arquivado{% elif produto.ativo %}Activo{% else %}Inactivo{% endif %}
+        </span>
+    </header>
+
+    <article class="cartao inventario-detalhe-cartao">
+        <dl class="inventario-detalhe-lista">
+            <div>
+                <dt>Categoria</dt>
+                <dd>{% if categoria %}{{ categoria.nome }}{% else %}Sem categoria{% endif %}</dd>
+            </div>
+            {% if produto.descricao %}
+            <div class="inventario-detalhe-descricao">
+                <dt>Descrição</dt>
+                <dd>{{ produto.descricao }}</dd>
+            </div>
+            {% endif %}
+            <div>
+                <dt>Custo padrão</dt>
+                <dd>{% if produto.custo_padrao is not none %}{{ '{:.4f}'.format(produto.custo_padrao) }} €{% else %}Não definido{% endif %}</dd>
+            </div>
+            <div>
+                <dt>Preço padrão</dt>
+                <dd>{% if produto.preco_padrao is not none %}{{ '{:.2f}'.format(produto.preco_padrao) }} €{% else %}Não definido{% endif %}</dd>
+            </div>
+        </dl>
+    </article>
+
+    <div class="secao-acoes inventario-detalhe-acoes">
+        <a class="btn-primario" href="{{ url_for('inventario.produto_editar', produto_id=produto.id, termo=request.args.get('termo', ''), categoria_id=request.args.get('categoria_id', ''), estado=request.args.get('estado', 'todos')) }}">Editar produto</a>
+        <a class="btn-secundario" href="{{ url_for('inventario.produtos', termo=request.args.get('termo', ''), categoria_id=request.args.get('categoria_id', ''), estado=request.args.get('estado', 'todos')) }}">Voltar à listagem</a>
+    </div>
+</section>
+{% endblock %}

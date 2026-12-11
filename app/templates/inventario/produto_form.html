@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }} — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-pagina-formulario">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho">
+        <div>
+            <h1>{{ titulo }}</h1>
+            <p class="subtitulo">
+                {% if produto %}Actualiza os dados deste produto.{% else %}Regista um produto no teu inventário.{% endif %}
+            </p>
+        </div>
+    </header>
+
+    <form method="post" class="formulario inventario-formulario" novalidate>
+        {{ form.hidden_tag() }}
+        <div class="campo-formulario">
+            {{ form.nome.label }}
+            {{ form.nome(class="form-control", autofocus=true, required=true,
+                         aria_invalid="true" if form.nome.errors else "false",
+                         aria_describedby="produto-nome-erros" if form.nome.errors else "") }}
+            {% if form.nome.errors %}
+            <ul class="erro-campo" id="produto-nome-erros" role="alert">
+                {% for erro in form.nome.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.categoria_id.label }}
+            <select class="form-control" id="{{ form.categoria_id.id }}"
+                    name="{{ form.categoria_id.name }}"
+                    aria-invalid="{{ 'true' if form.categoria_id.errors else 'false' }}"
+                    {% if form.categoria_id.errors %}aria-describedby="produto-categoria-erros"{% endif %}>
+                <option value="">Sem categoria</option>
+                {% for categoria in categorias %}
+                <option value="{{ categoria.id }}"{% if form.categoria_id.data == categoria.id %} selected{% endif %}>
+                    {{ categoria.nome }}
+                </option>
+                {% endfor %}
+            </select>
+            {% if form.categoria_id.errors %}
+            <ul class="erro-campo" id="produto-categoria-erros" role="alert">
+                {% for erro in form.categoria_id.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario inventario-campo-descricao">
+            {{ form.descricao.label }}
+            {{ form.descricao(class="form-control", rows="5",
+                              aria_invalid="true" if form.descricao.errors else "false",
+                              aria_describedby="produto-descricao-erros" if form.descricao.errors else "") }}
+            {% if form.descricao.errors %}
+            <ul class="erro-campo" id="produto-descricao-erros" role="alert">
+                {% for erro in form.descricao.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.custo_padrao.label }}
+            {{ form.custo_padrao(class="form-control", inputmode="decimal", step="0.0001",
+                                 aria_invalid="true" if form.custo_padrao.errors else "false",
+                                 aria_describedby="produto-custo-erros" if form.custo_padrao.errors else "") }}
+            {% if form.custo_padrao.errors %}
+            <ul class="erro-campo" id="produto-custo-erros" role="alert">
+                {% for erro in form.custo_padrao.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.preco_padrao.label }}
+            {{ form.preco_padrao(class="form-control", inputmode="decimal", step="0.01",
+                                 aria_invalid="true" if form.preco_padrao.errors else "false",
+                                 aria_describedby="produto-preco-erros" if form.preco_padrao.errors else "") }}
+            {% if form.preco_padrao.errors %}
+            <ul class="erro-campo" id="produto-preco-erros" role="alert">
+                {% for erro in form.preco_padrao.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="secao-acoes inventario-formulario-acoes">
+            <button class="btn-primario" type="submit">{% if produto %}Guardar alterações{% else %}Criar produto{% endif %}</button>
+            {% if produto %}
+            <a class="btn-secundario" href="{{ url_for('inventario.produto_detalhe', produto_id=produto.id, termo=request.args.get('termo', ''), categoria_id=request.args.get('categoria_id', ''), estado=request.args.get('estado', 'todos')) }}">Cancelar</a>
+            {% else %}
+            <a class="btn-secundario" href="{{ url_for('inventario.produtos', termo=request.args.get('termo', ''), categoria_id=request.args.get('categoria_id', ''), estado=request.args.get('estado', 'todos')) }}">Cancelar</a>
+            {% endif %}
+        </div>
+    </form>
+</section>
+{% endblock %}

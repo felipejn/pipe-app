@@ -125,6 +125,9 @@ def create_app(config_name='default'):
     from app.modulos import modulos_bp
     app.register_blueprint(modulos_bp)
 
+    from app.inventario import bp as inventario_bp
+    app.register_blueprint(inventario_bp)
+
     from app.calendario import calendario_bp
     app.register_blueprint(calendario_bp, url_prefix='/calendario')
 

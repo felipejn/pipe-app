@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block titulo %}Produtos — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho">
+        <div>
+            <h1>Produtos</h1>
+            <p class="subtitulo">Consulta e filtra os produtos do teu inventário.</p>
+        </div>
+        <div class="inventario-cabecalho-acoes">
+            <a class="btn-primario inventario-link-categorias"
+               href="{{ url_for('inventario.produto_novo', termo=termo, categoria_id=categoria_id or '', estado=estado) }}">Novo produto</a>
+            <a class="btn-secundario inventario-link-categorias"
+               href="{{ url_for('inventario.categorias') }}">Gerir categorias</a>
+        </div>
+    </header>
+
+    <form method="get" action="{{ url_for('inventario.produtos') }}" class="formulario inventario-filtros">
+        <div class="campo-formulario">
+            <label for="filtro-termo">Pesquisar por nome</label>
+            <input id="filtro-termo" class="form-control" type="search" name="termo"
+                   value="{{ termo }}" placeholder="Ex.: T-shirt">
+        </div>
+        <div class="campo-formulario">
+            <label for="filtro-categoria">Categoria</label>
+            <select id="filtro-categoria" class="form-control" name="categoria_id">
+                <option value="">Todas as categorias</option>
+                {% for categoria in categorias %}
+                <option value="{{ categoria.id }}"{% if categoria.id == categoria_id %} selected{% endif %}>
+                    {{ categoria.nome }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="campo-formulario">
+            <label for="filtro-estado">Estado</label>
+            <select id="filtro-estado" class="form-control" name="estado">
+                <option value="todos"{% if estado == 'todos' %} selected{% endif %}>Todos</option>
+                <option value="activos"{% if estado == 'activos' %} selected{% endif %}>Activos</option>
+                <option value="arquivados"{% if estado == 'arquivados' %} selected{% endif %}>Arquivados</option>
+            </select>
+        </div>
+        <div class="secao-acoes inventario-filtros-acoes">
+            <button class="btn-primario" type="submit">Aplicar filtros</button>
+            <a class="btn-secundario" href="{{ url_for('inventario.produtos') }}">Limpar filtros</a>
+        </div>
+    </form>
+
+    <section class="inventario-resultados" aria-labelledby="titulo-resultados">
+        <header class="inventario-resultados-cabecalho">
+            <h2 id="titulo-resultados">Resultados</h2>
+            <p class="inventario-contagem" aria-live="polite">{{ total }} produto(s)</p>
+        </header>
+    {% if produtos %}
+    <div class="modulos-grid inventario-produtos-grelha">
+        {% for produto in produtos %}
+        <article class="cartao-modulo inventario-produto-cartao">
+            <div class="modulo-info">
+                <h3><a class="inventario-produto-link"
+                       href="{{ url_for('inventario.produto_detalhe', produto_id=produto.id, termo=termo, categoria_id=categoria_id or '', estado=estado) }}">{{ produto.nome }}</a></h3>
+                <p>{{ categorias_por_id.get(produto.categoria_id, 'Sem categoria') }}</p>
+                {% if estado == 'todos' and produto.arquivado %}
+                <span class="inventario-estado-produto arquivado"
+                      aria-label="Estado do produto: arquivado">Arquivado</span>
+                {% endif %}
+            </div>
+            <a class="btn-secundario inventario-produto-editar"
+               href="{{ url_for('inventario.produto_editar', produto_id=produto.id, termo=termo, categoria_id=categoria_id or '', estado=estado) }}">Editar</a>
+        </article>
+        {% endfor %}
+    </div>
+    {% elif filtros_ativos %}
+    <div class="cartao-modulo inventario-estado-vazio" role="status">
+        <div class="modulo-info">
+            <h3>Sem resultados</h3>
+            <p>Não foram encontrados produtos com estes filtros. Altera a pesquisa ou limpa os filtros.</p>
+        </div>
+    </div>
+    {% else %}
+    <div class="cartao-modulo inventario-estado-vazio" role="status">
+        <div class="modulo-info">
+            <h3>Ainda não tens produtos.</h3>
+            <p>Quando adicionares produtos, poderás consultá-los e filtrá-los aqui.</p>
+            <a href="{{ url_for('inventario.categorias') }}">Começar por gerir categorias</a>
+        </div>
+    </div>
+    {% endif %}
+    </section>
+</section>
+{% endblock %}

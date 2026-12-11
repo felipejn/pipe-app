@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }} — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho">
+        <h1>{{ titulo }}</h1>
+    </header>
+    <form method="post" class="formulario">
+        {{ form.hidden_tag() }}
+        <div class="campo-formulario">
+            {{ form.nome.label }}
+            {{ form.nome(class="form-control", autofocus=true) }}
+            {% for erro in form.nome.errors %}<p class="erro-campo">{{ erro }}</p>{% endfor %}
+        </div>
+        <div class="secao-acoes">
+            <button class="btn-primario" type="submit">Guardar</button>
+            <a class="btn-secundario" href="{{ url_for('inventario.categorias') }}">Cancelar</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

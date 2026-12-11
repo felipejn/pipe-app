@@ -2339,6 +2339,244 @@ input[type="date"] {
 /* ── Caixa de criação rápida ──────────────────────────── */
 .nota-criar-container { margin-bottom: 1.25rem; }
 
+/* ---- Inventário: listagem de produtos ---- */
+.pagina-modulos {
+    width: 100%;
+    max-width: 1100px;
+    margin: 0 auto;
+}
+
+.pagina-modulos .modulo-nav {
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--cor-borda);
+    padding-bottom: 0.75rem;
+}
+
+.pagina-modulos .btn-filtro {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 120px;
+}
+
+.pagina-modulos .pagina-cabecalho {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.inventario-link-categorias,
+.inventario-filtros-acoes > * {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.inventario-filtros {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    padding: 1.25rem;
+    margin-bottom: 1.5rem;
+    background: var(--cor-superficie);
+    border: 1px solid var(--cor-borda);
+    border-radius: var(--raio);
+}
+
+.inventario-filtros .campo-formulario { min-width: 0; }
+.inventario-filtros .form-control { width: 100%; min-height: 44px; }
+.inventario-filtros-acoes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.inventario-filtros-acoes > * {
+    min-height: 44px;
+    width: 100%;
+    padding: 0.55rem 0.85rem;
+}
+
+.inventario-resultados-cabecalho {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.inventario-resultados-cabecalho h2 { font-size: 1.15rem; }
+.inventario-contagem { color: var(--cor-texto-suave); font-size: 0.9rem; }
+.inventario-produtos-grelha { grid-template-columns: minmax(0, 1fr); }
+.inventario-produto-cartao { min-width: 0; align-items: flex-start; }
+.inventario-produto-cartao .modulo-info { min-width: 0; width: 100%; }
+.inventario-produto-cartao h3 { font-size: 1.05rem; overflow-wrap: anywhere; }
+.inventario-produto-cartao p { margin-top: 0.35rem; }
+.inventario-estado-vazio { min-height: 132px; border-style: dashed; }
+.inventario-estado-vazio .modulo-info { min-width: 0; }
+.inventario-estado-vazio h3 { margin-bottom: 0.25rem; }
+.inventario-estado-vazio p { overflow-wrap: anywhere; }
+
+@media (min-width: 480px) {
+    .inventario-filtros-acoes { flex-direction: row; flex-wrap: wrap; }
+    .inventario-filtros-acoes > * { width: auto; flex: 1 1 140px; }
+    .inventario-resultados-cabecalho {
+        align-items: baseline;
+        flex-direction: row;
+        justify-content: space-between;
+    }
+}
+
+@media (min-width: 560px) {
+    .inventario-produtos-grelha {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+    }
+}
+
+@media (min-width: 700px) {
+    .inventario-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .inventario-filtros .campo-formulario:first-child,
+    .inventario-filtros-acoes { grid-column: 1 / -1; }
+    .inventario-filtros-acoes { justify-content: flex-end; }
+    .inventario-filtros-acoes > * { flex: 0 0 auto; }
+}
+
+@media (min-width: 1024px) {
+    .inventario-filtros {
+        grid-template-columns: minmax(220px, 2fr) minmax(180px, 1fr)
+            minmax(160px, 1fr) minmax(220px, auto);
+        align-items: end;
+    }
+
+    .inventario-filtros .campo-formulario:first-child,
+    .inventario-filtros-acoes { grid-column: auto; }
+    .inventario-filtros-acoes { flex-wrap: nowrap; }
+    .inventario-filtros-acoes > * { flex: 0 0 auto; }
+}
+
+/* ---- Inventário: formulários e detalhe de produto ---- */
+.inventario-cabecalho-acoes {
+    display: flex;
+    flex: 1 1 100%;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.inventario-cabecalho-acoes a,
+.inventario-produto-editar,
+.inventario-formulario-acoes > *,
+.inventario-detalhe-acoes > * {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.inventario-formulario {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    padding: 1.25rem;
+    background: var(--cor-superficie);
+    border: 1px solid var(--cor-borda);
+    border-radius: var(--raio);
+}
+
+.inventario-formulario .campo-formulario { min-width: 0; margin: 0; }
+.inventario-formulario .campo-formulario label {
+    display: block;
+    margin-bottom: 0.4rem;
+    color: var(--cor-texto-suave);
+    font-weight: 500;
+}
+
+.inventario-formulario .form-control {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--cor-borda);
+    border-radius: var(--raio-sm);
+    background: var(--cor-superficie-2);
+    color: var(--cor-texto);
+    font: inherit;
+}
+
+.inventario-formulario textarea.form-control {
+    min-height: 8rem;
+    resize: vertical;
+}
+
+.inventario-formulario .form-control:focus-visible,
+.inventario-produto-link:focus-visible,
+.inventario-produto-editar:focus-visible,
+.inventario-cabecalho-acoes a:focus-visible,
+.inventario-detalhe-acoes a:focus-visible {
+    outline: 2px solid var(--cor-primaria);
+    outline-offset: 2px;
+}
+
+.inventario-formulario .form-control[aria-invalid="true"] { border-color: var(--cor-erro); }
+.inventario-formulario .erro-campo { margin: 0.35rem 0 0; padding-left: 1.2rem; }
+.inventario-formulario-acoes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-top: 0.25rem;
+}
+
+.inventario-formulario-acoes > * { width: 100%; padding: 0.6rem 1rem; }
+.inventario-produto-link { display: inline-flex; min-height: 44px; align-items: center; overflow-wrap: anywhere; }
+.inventario-produto-editar { flex: 0 0 auto; padding: 0.5rem 0.8rem; }
+.inventario-detalhe-cabecalho { align-items: center; }
+.inventario-titulo-produto { overflow-wrap: anywhere; }
+
+.inventario-estado-produto {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0.35rem 0.7rem;
+    border: 1px solid var(--cor-sucesso);
+    border-radius: 999px;
+    color: var(--cor-sucesso-texto);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.inventario-estado-produto.arquivado {
+    border-color: var(--cor-primaria);
+    color: var(--cor-aviso-texto);
+}
+
+.inventario-detalhe-cartao { overflow-wrap: anywhere; }
+.inventario-detalhe-lista { display: grid; gap: 1rem; margin: 0; }
+.inventario-detalhe-lista dt { margin-bottom: 0.25rem; color: var(--cor-texto-suave); font-size: 0.88rem; }
+.inventario-detalhe-lista dd { margin: 0; color: var(--cor-texto); }
+.inventario-detalhe-descricao dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.inventario-detalhe-acoes { display: flex; flex-direction: column; gap: 0.6rem; }
+.inventario-detalhe-acoes > * { padding: 0.6rem 1rem; }
+
+@media (min-width: 480px) {
+    .inventario-cabecalho-acoes { flex: 0 1 auto; flex-direction: row; flex-wrap: wrap; }
+    .inventario-cabecalho-acoes a { padding-inline: 1rem; }
+    .inventario-formulario-acoes,
+    .inventario-detalhe-acoes { flex-direction: row; flex-wrap: wrap; }
+    .inventario-formulario-acoes > *,
+    .inventario-detalhe-acoes > * { width: auto; min-width: 140px; }
+}
+
+@media (min-width: 700px) {
+    .inventario-formulario { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 1.5rem; }
+    .inventario-campo-descricao,
+    .inventario-formulario-acoes { grid-column: 1 / -1; }
+    .inventario-detalhe-lista { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+    .inventario-detalhe-descricao { grid-column: 1 / -1; }
+}
+
 .nota-criar-cartao {
     background: var(--cor-superficie);
     border: 1px solid var(--cor-borda);
