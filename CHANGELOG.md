@@ -15,6 +15,19 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 - Migration criada e testada numa base de dados isolada; testes específicos cobrem modelos, integridade e decimais.
 - Listener SQLite limitado à engine principal da aplicação; configuração própria da BD de tarefas preservada. Fixture de Euromilhões corrigida para criar os utilizadores referenciados.
 
+## [v1.8.60] — 2026-12-11
+Concluída a Tarefa 4 do módulo Inventário: gestão de categorias e produtos.
+
+**Adicionado**
+- Blueprint do Inventário integrado na aplicação e na Loja de Módulos, com acesso condicionado à autenticação e ativação do módulo.
+- Gestão de categorias e pesquisa/listagem de produtos por nome, categoria e estado, com isolamento por utilizador.
+- Consulta individual e interfaces/rotas de criação e edição de produtos, reutilizando serviços e formulários existentes.
+- Templates de categorias e produtos, navegação e estilos mobile-first compatíveis com os temas existentes.
+
+**Notas de deploy**
+- A migration da fundação do Inventário continua por aplicar em produção. Antes de disponibilizar o módulo, rever e aplicar a migration através do procedimento Flask-Migrate, com backup e verificações de esquema.
+- Após a migration: PythonAnywhere — `git pull` + Reload; home server — `git pull` + `docker compose up -d --build pipe`.
+
 ## [v1.8.59] — 2026-12-09
 Concluída a Tarefa 3 do módulo Inventário: formulários WTForms, sem rotas ou interface.
 

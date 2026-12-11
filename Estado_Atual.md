@@ -1,4 +1,22 @@
-# PIPE — Estado Actual do Projecto — v1.8.59
+# PIPE — Estado Actual do Projecto — v1.8.60
+
+## Módulo Inventário — gestão de categorias e produtos (2026-12-11)
+
+**Concluído**
+- Tarefa 4 aprovada: Blueprint protegido por autenticação e ativação do módulo; gestão de categorias e listagem/pesquisa de produtos isoladas por utilizador.
+- Pesquisa por nome, categoria e estado (`todos`, `activos`, `arquivados`), com filtros validados, ordenação determinística e indicação de produtos arquivados.
+- Consulta individual e rotas de criação, detalhe e edição de produtos, integradas com os serviços e formulários existentes; campos opcionais preservam ou limpam valores segundo a presença no pedido.
+- Templates de categorias e produtos, navegação e apresentação mobile-first com suporte aos temas existentes.
+- Testes de serviços, rotas e apresentação acrescentados. A migration da fundação do Inventário foi validada em ambiente isolado e continua por aplicar em produção.
+
+**Deploy**
+- A aplicação necessita da migration do Inventário antes de utilizar o módulo numa base de dados que ainda não tenha o esquema correspondente. Rever e aplicar a migration através do procedimento Flask-Migrate documentado, com backup e validação; depois, PythonAnywhere requer Reload. No home server, reconstruir e actualizar o serviço `pipe` com `docker compose up -d --build pipe`.
+
+## Versão v1.8.60 — 2026-12-11
+
+- Concluída e aprovada a Tarefa 4 do Inventário: categorias, pesquisa/listagem, detalhe, criação e edição de produtos, com proteção por módulo ativo e isolamento por utilizador.
+- Acrescentados templates e navegação coerentes com o design system, com layout mobile-first e suporte aos temas claro e escuro.
+- A migration do Inventário continua por aplicar em produção. Seguir o procedimento Flask-Migrate com backup antes de disponibilizar o módulo; depois, PythonAnywhere requer Reload e o home server requer `docker compose up -d --build pipe`.
 
 ## Módulo Inventário — fundação, serviços e formulários (2026-12-09)
 
