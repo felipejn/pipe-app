@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }} — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-pagina-formulario">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho">
+        <div>
+            <h1>{{ titulo }}</h1>
+            <p class="subtitulo">
+                {% if variante %}
+                Actualiza os dados desta variante do produto «{{ produto.nome }}».
+                {% else %}
+                Regista uma nova variante para o produto «{{ produto.nome }}».
+                {% endif %}
+            </p>
+        </div>
+        <a class="btn-secundario" href="{{ url_for('inventario.variantes_listagem', produto_id=produto.id, estado=request.args.get('estado', 'todos')) }}">Voltar às variantes</a>
+    </header>
+
+    <form method="post" class="formulario inventario-formulario" novalidate>
+        {{ form.hidden_tag() }}
+        <div class="campo-formulario">
+            {{ form.sku.label }}
+            {{ form.sku(class="form-control", autofocus=true,
+                         aria_invalid="true" if form.sku.errors else "false",
+                         aria_describedby="variante-sku-erros" if form.sku.errors else "",
+                         placeholder="Gerado automaticamente se deixado em branco (ex.: SPZ-000001)") }}
+            {% if form.sku.errors %}
+            <ul class="erro-campo" id="variante-sku-erros" role="alert">
+                {% for erro in form.sku.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+            <p class="inventario-dica-campo">Deixe em branco para gerar o SKU automaticamente.</p>
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.tamanho.label }}
+            {{ form.tamanho(class="form-control",
+                            aria_invalid="true" if form.tamanho.errors else "false",
+                            aria_describedby="variante-tamanho-erros" if form.tamanho.errors else "") }}
+            {% if form.tamanho.errors %}
+            <ul class="erro-campo" id="variante-tamanho-erros" role="alert">
+                {% for erro in form.tamanho.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.cor.label }}
+            {{ form.cor(class="form-control",
+                        aria_invalid="true" if form.cor.errors else "false",
+                        aria_describedby="variante-cor-erros" if form.cor.errors else "") }}
+            {% if form.cor.errors %}
+            <ul class="erro-campo" id="variante-cor-erros" role="alert">
+                {% for erro in form.cor.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.custo.label }}
+            {{ form.custo(class="form-control", inputmode="decimal", step="0.0001",
+                         aria_invalid="true" if form.custo.errors else "false",
+                         aria_describedby="variante-custo-erros" if form.custo.errors else "") }}
+            {% if form.custo.errors %}
+            <ul class="erro-campo" id="variante-custo-erros" role="alert">
+                {% for erro in form.custo.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.preco.label }}
+            {{ form.preco(class="form-control", inputmode="decimal", step="0.01",
+                         aria_invalid="true" if form.preco.errors else "false",
+                         aria_describedby="variante-preco-erros" if form.preco.errors else "") }}
+            {% if form.preco.errors %}
+            <ul class="erro-campo" id="variante-preco-erros" role="alert">
+                {% for erro in form.preco.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.stock_minimo.label }}
+            {{ form.stock_minimo(class="form-control", inputmode="decimal", step="0.001",
+                                aria_invalid="true" if form.stock_minimo.errors else "false",
+                                aria_describedby="variante-stock-minimo-erros" if form.stock_minimo.errors else "") }}
+            {% if form.stock_minimo.errors %}
+            <ul class="erro-campo" id="variante-stock-minimo-erros" role="alert">
+                {% for erro in form.stock_minimo.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.unidade.label }}
+            {{ form.unidade(class="form-control",
+                            aria_invalid="true" if form.unidade.errors else "false",
+                            aria_describedby="variante-unidade-erros" if form.unidade.errors else "") }}
+            {% if form.unidade.errors %}
+            <ul class="erro-campo" id="variante-unidade-erros" role="alert">
+                {% for erro in form.unidade.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="secao-acoes inventario-formulario-acoes">
+            <button class="btn-primario" type="submit">{% if variante %}Guardar alterações{% else %}Criar variante{% endif %}</button>
+            <a class="btn-secundario" href="{{ url_for('inventario.variantes_listagem', produto_id=produto.id, estado=request.args.get('estado', 'todos')) }}">Cancelar</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

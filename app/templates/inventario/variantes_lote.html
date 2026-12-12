@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block titulo %}Variantes em lote — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-pagina-formulario">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho inventario-detalhe-cabecalho">
+        <div>
+            <p class="subtitulo">Criação de variantes por combinação de tamanho e cor</p>
+            <h1 class="inventario-titulo-produto">Variantes em lote — {{ produto.nome }}</h1>
+        </div>
+        <a class="btn-secundario" href="{{ url_for('inventario.variantes_listagem', produto_id=produto.id, estado=request.args.get('estado', 'todos')) }}">Voltar às variantes</a>
+    </header>
+
+    <form method="post" class="formulario inventario-formulario" novalidate>
+        {{ form.hidden_tag() }}
+
+        <div class="campo-formulario campo-eixo-lote">
+            {{ form.tamanhos.label }}
+            <p class="inventario-dica-campo">Introduza um tamanho por entrada (máx. 10). Deixe todas as entradas em branco para criar variantes sem tamanho.</p>
+            <div class="eixo-entradas" id="eixo-tamanhos">
+                {% for entrada in form.tamanhos %}
+                <div class="eixo-entrada">
+                    {{ entrada(class="form-control", placeholder="Tamanho",
+                              aria_invalid="true" if entrada.errors else "false",
+                              aria_describedby="eixo-tamanhos-erros" if entrada.errors else "") }}
+                    {% if entrada.errors %}
+                    <ul class="erro-campo" id="eixo-tamanhos-erros" role="alert">
+                        {% for erro in entrada.errors %}<li>{{ erro }}</li>{% endfor %}
+                    </ul>
+                    {% endif %}
+                    <button type="button" class="btn-remover-eixo" onclick="removerEntrada(this)">−</button>
+                </div>
+                {% endfor %}
+            </div>
+            <button type="button" class="btn-primario btn-adicionar-eixo" onclick="adicionarEntrada('tamanhos', 'Tamanho')">+ Adicionar tamanho</button>
+            {% if form.tamanhos.errors %}
+            <ul class="erro-campo" id="eixo-tamanhos-erros" role="alert">
+                {% for erro in form.tamanhos.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario campo-eixo-lote">
+            {{ form.cores.label }}
+            <p class="inventario-dica-campo">Introduza uma cor por entrada (máx. 10). Deixe todas as entradas em branco para criar variantes sem cor.</p>
+            <div class="eixo-entradas" id="eixo-cores">
+                {% for entrada in form.cores %}
+                <div class="eixo-entrada">
+                    {{ entrada(class="form-control", placeholder="Cor",
+                              aria_invalid="true" if entrada.errors else "false",
+                              aria_describedby="eixo-cores-erros" if entrada.errors else "") }}
+                    {% if entrada.errors %}
+                    <ul class="erro-campo" id="eixo-cores-erros" role="alert">
+                        {% for erro in entrada.errors %}<li>{{ erro }}</li>{% endfor %}
+                    </ul>
+                    {% endif %}
+                    <button type="button" class="btn-remover-eixo" onclick="removerEntrada(this)">−</button>
+                </div>
+                {% endfor %}
+            </div>
+            <button type="button" class="btn-primario btn-adicionar-eixo" onclick="adicionarEntrada('cores', 'Cor')">+ Adicionar cor</button>
+            {% if form.cores.errors %}
+            <ul class="erro-campo" id="eixo-cores-erros" role="alert">
+                {% for erro in form.cores.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.custo.label }}
+            {{ form.custo(class="form-control", inputmode="decimal", step="0.0001",
+                         aria_invalid="true" if form.custo.errors else "false",
+                         aria_describedby="lote-custo-erros" if form.custo.errors else "",
+                         placeholder="Opcional — herdado do produto se deixado em branco") }}
+            {% if form.custo.errors %}
+            <ul class="erro-campo" id="lote-custo-erros" role="alert">
+                {% for erro in form.custo.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.preco.label }}
+            {{ form.preco(class="form-control", inputmode="decimal", step="0.01",
+                         aria_invalid="true" if form.preco.errors else "false",
+                         aria_describedby="lote-preco-erros" if form.preco.errors else "",
+                         placeholder="Opcional — herdado do produto se deixado em branco") }}
+            {% if form.preco.errors %}
+            <ul class="erro-campo" id="lote-preco-erros" role="alert">
+                {% for erro in form.preco.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.stock_minimo.label }}
+            {{ form.stock_minimo(class="form-control", inputmode="decimal", step="0.001",
+                                aria_invalid="true" if form.stock_minimo.errors else "false",
+                                aria_describedby="lote-stock-minimo-erros" if form.stock_minimo.errors else "") }}
+            {% if form.stock_minimo.errors %}
+            <ul class="erro-campo" id="lote-stock-minimo-erros" role="alert">
+                {% for erro in form.stock_minimo.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.unidade.label }}
+            {{ form.unidade(class="form-control",
+                            aria_invalid="true" if form.unidade.errors else "false",
+                            aria_describedby="lote-unidade-erros" if form.unidade.errors else "") }}
+            {% if form.unidade.errors %}
+            <ul class="erro-campo" id="lote-unidade-erros" role="alert">
+                {% for erro in form.unidade.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario inventario-dica-campo">
+            <strong>SKU:</strong> gerado automaticamente pelo sistema para cada variante, respeitando a sequência do utilizador (ex.: SPZ-000001, SPZ-000002, …).
+        </div>
+
+        <div class="secao-acoes inventario-formulario-acoes">
+            <button class="btn-primario" type="submit">Criar variantes em lote</button>
+            <a class="btn-secundario" href="{{ url_for('inventario.variantes_listagem', produto_id=produto.id, estado=request.args.get('estado', 'todos')) }}">Cancelar</a>
+        </div>
+    </form>
+
+    <template id="modelo-entrada-eixo">
+        <div class="eixo-entrada">
+            <input type="text" name="__NOME__-__INDICE__" class="form-control" placeholder="__PLACEHOLDER__">
+            <button type="button" class="btn-remover-eixo" onclick="removerEntrada(this)">−</button>
+        </div>
+    </template>
+
+    <script>
+    function adicionarEntrada(campoNome, placeholder) {
+        const modelo = document.getElementById('modelo-entrada-eixo');
+        const clone = modelo.content.cloneNode(true);
+        const container = document.getElementById('eixo-' + campoNome);
+        const indice = container.querySelectorAll('.eixo-entrada').length;
+        const input = clone.querySelector('input');
+        input.name = campoNome + '-' + indice;
+        input.id = campoNome + '-' + indice;
+        input.placeholder = placeholder;
+        container.appendChild(clone);
+    }
+
+    function removerEntrada(botao) {
+        botao.closest('.eixo-entrada').remove();
+    }
+    </script>
+</section>
+{% endblock %}

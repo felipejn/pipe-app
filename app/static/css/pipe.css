@@ -2530,6 +2530,42 @@ input[type="date"] {
 }
 
 .inventario-formulario-acoes > * { width: 100%; padding: 0.6rem 1rem; }
+.inventario-formulario .eixo-entradas {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0.4rem 0 0.2rem;
+}
+.inventario-formulario .eixo-entrada {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+}
+.inventario-formulario .eixo-entrada .form-control {
+    min-height: 44px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.inventario-formulario .btn-remover-eixo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    padding: 0;
+    border: 1px solid var(--cor-borda);
+    border-radius: var(--raio-sm);
+    background: var(--cor-superficie-2);
+    color: var(--cor-texto-suave);
+    font-size: 1.1rem;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.inventario-formulario .btn-remover-eixo:hover { background: var(--cor-superficie-3); }
+.inventario-formulario .btn-adicionar-eixo { width: 100%; margin-top: 0.2rem; }
 .inventario-produto-link { display: inline-flex; min-height: 44px; align-items: center; overflow-wrap: anywhere; }
 .inventario-produto-editar { flex: 0 0 auto; padding: 0.5rem 0.8rem; }
 .inventario-detalhe-cabecalho { align-items: center; }
@@ -2550,6 +2586,93 @@ input[type="date"] {
 .inventario-estado-produto.arquivado {
     border-color: var(--cor-primaria);
     color: var(--cor-aviso-texto);
+}
+
+/* ---- Inventário: tabela de variantes ---- */
+.inventario-variantes-tabela-wrap {
+    overflow-x: auto;
+    margin-top: 1rem;
+}
+
+.inventario-variantes-tabela {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--cor-superficie);
+    border: 1px solid var(--cor-borda);
+    border-radius: var(--raio);
+    font-size: 0.9rem;
+}
+
+.inventario-variantes-tabela th,
+.inventario-variantes-tabela td {
+    padding: 0.65rem 0.75rem;
+    text-align: left;
+    border-bottom: 1px solid var(--cor-borda);
+}
+
+.inventario-variantes-tabela th {
+    background: var(--cor-superficie-2);
+    color: var(--cor-texto-suave);
+    font-weight: 600;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.inventario-variantes-tabela tr:last-child td {
+    border-bottom: none;
+}
+
+.inventario-variantes-tabela td {
+    color: var(--cor-texto);
+    vertical-align: middle;
+}
+
+.inventario-estado-stock {
+    display: inline-flex;
+    align-items: center;
+    min-height: 30px;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+    border: 1px solid;
+}
+
+.inventario-estado-stock.inventario-estado-esgotado {
+    border-color: var(--cor-erro);
+    color: var(--cor-erro-texto);
+}
+
+.inventario-estado-stock.inventario-estado-stock_baixo {
+    border-color: var(--cor-aviso);
+    color: var(--cor-aviso-texto);
+}
+
+.inventario-estado-stock.inventario-estado-normal {
+    border-color: var(--cor-sucesso);
+    color: var(--cor-sucesso-texto);
+}
+
+.inventario-origem-valor {
+    display: inline-block;
+    margin-left: 0.4rem;
+    font-size: 0.72rem;
+    padding: 0.1rem 0.4rem;
+    border-radius: var(--raio-sm);
+    background: var(--cor-superficie-2);
+    color: var(--cor-texto-suave);
+    border: 1px solid var(--cor-borda);
+    white-space: nowrap;
+}
+
+.inventario-dica-campo {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--cor-texto-suave);
+    margin-top: 0.3rem;
+    margin-bottom: 0;
 }
 
 .inventario-detalhe-cartao { overflow-wrap: anywhere; }
@@ -3123,6 +3246,12 @@ input[type="date"] {
     color: var(--cor-primaria);
     border-color: var(--cor-primaria);
 }
+
+.acao-inlinia {
+    display: inline;
+    margin-left: 0.4rem;
+}
+.acao-inlinia button { padding: 0.45rem 0.7rem; }
 
 /* ── Secção de ações no detalhe ── */
 .secao-acoes {

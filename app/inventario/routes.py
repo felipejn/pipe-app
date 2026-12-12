@@ -1,10 +1,17 @@
-"""Rotas web de categorias e listagem de produtos do Inventário."""
+"""Rotas web de categorias, produtos e variantes do Inventário."""
+from decimal import Decimal
+
 from flask import abort, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app.extensions import limiter
 from app.inventario import bp
-from app.inventario.forms import CategoriaForm, ProdutoForm
+from app.inventario.forms import (
+    CategoriaForm,
+    ProdutoForm,
+    VarianteForm,
+    VarianteLoteForm,
+)
 from app.inventario import services
 
 
@@ -193,6 +200,300 @@ def produto_editar(produto_id):
     return render_template(
         'inventario/produto_form.html', form=form, categorias=categorias,
         titulo='Editar produto', produto=produto,
+    )
+
+
+@bp.route('/produtos/<int:produto_id>/variantes')
+@login_required
+def variantes_listagem(produto_id):
+    """Lista as variantes de um produto com stock, estado e preços efetivos."""
+    try:
+        produto = services.obter_produto(current_user.id, produto_id)
+    except services.NaoEncontrado:
+        abort(404)
+
+    try:
+        variantes = services.listar_variantes(
+            current_user.id, produto_id=produto_id,
+            incluir_arquivadas=True,
+        )
+    except services.NaoEncontrado:
+        abort(404)
+
+    estado = request.args.get('estado', 'todos')
+    if estado not in ('todos', 'activos', 'arquivados'):
+        abort(400)
+
+    if estado == 'activos':
+        variantes = [v for v in variantes if v.ativo and not v.arquivada]
+    elif estado == 'arquivados':
+        variantes = [v for v in variantes if v.arquivada]
+
+    variante_ids = [variante.id for variante in variantes]
+    stocks = services.obter_stocks_variantes(current_user.id, variante_ids) if variante_ids else {}
+
+    enriquecidas = []
+    for variante in variantes:
+        stock = stocks.get(variante.id, Decimal('0.000'))
+        if stock == 0:
+            estado_stock = 'esgotado'
+        elif stock <= variante.stock_minimo:
+            estado_stock = 'stock_baixo'
+        else:
+            estado_stock = 'normal'
+
+        if variante.custo is not None:
+            custo_efetivo = variante.custo
+            origem_custo = 'variante'
+        elif produto.custo_padrao is not None:
+            custo_efetivo = produto.custo_padrao
+            origem_custo = 'produto'
+        else:
+            custo_efetivo = None
+            origem_custo = None
+
+        if variante.preco is not None:
+            preco_efetivo = variante.preco
+            origem_preco = 'variante'
+        elif produto.preco_padrao is not None:
+            preco_efetivo = produto.preco_padrao
+            origem_preco = 'produto'
+        else:
+            preco_efetivo = None
+            origem_preco = None
+
+        enriquecidas.append({
+            'variante': variante,
+            'stock': stock,
+            'estado_stock': estado_stock,
+            'custo_efetivo': custo_efetivo,
+            'origem_custo': origem_custo,
+            'preco_efetivo': preco_efetivo,
+            'origem_preco': origem_preco,
+        })
+
+    return render_template(
+        'inventario/variantes.html',
+        produto=produto,
+        variantes=enriquecidas,
+        estado=estado,
+        total=len(variantes),
+        filtros_ativos=estado != 'todos',
+    )
+
+
+@bp.route('/produtos/<int:produto_id>/variantes/nova', methods=['GET', 'POST'])
+@login_required
+@limiter.limit('10/minute', methods=['POST'])
+def variante_nova(produto_id):
+    try:
+        produto = services.obter_produto(current_user.id, produto_id)
+    except services.NaoEncontrado:
+        abort(404)
+
+    form = VarianteForm()
+    if form.validate_on_submit():
+        sku = form.sku.data
+        campos = {}
+        if sku:
+            campos['sku'] = sku
+        opcionais = ('tamanho', 'cor', 'custo', 'preco', 'stock_minimo', 'unidade')
+        for campo in opcionais:
+            if campo in request.form:
+                campos[campo] = getattr(form, campo).data
+        try:
+            variante = services.criar_variante(
+                current_user.id, produto_id, **campos,
+            )
+        except services.NaoEncontrado:
+            abort(404)
+        except services.ValidacaoInventario as erro:
+            flash(str(erro), 'erro')
+        except services.ConflitoConcorrencia:
+            flash('A base de dados está temporariamente ocupada. Tenta novamente.', 'erro')
+        except services.IntegridadeInventario:
+            current_app.logger.exception('Falha de integridade ao criar variante.')
+            flash('Não foi possível guardar a variante. Verifica os dados e tenta novamente.', 'erro')
+        else:
+            flash('Variante criada.', 'sucesso')
+            return redirect(url_for(
+                'inventario.variantes_listagem', produto_id=produto_id,
+                estado=request.args.get('estado', 'todos'),
+            ))
+    return render_template(
+        'inventario/variante_form.html', form=form, produto=produto,
+        titulo='Nova variante', variante=None,
+    )
+
+
+@bp.route('/variantes/<int:variante_id>/editar', methods=['GET', 'POST'])
+@login_required
+@limiter.limit('10/minute', methods=['POST'])
+def variante_editar(variante_id):
+    # Buscar a variante para validar isolamento e existência do utilizador
+    variantes = services.listar_variantes(
+        current_user.id, produto_id=None, incluir_arquivadas=True,
+    )
+    variante = next(
+        (v for v in variantes if v.id == variante_id), None,
+    )
+    if variante is None:
+        abort(404)
+
+    produto = services.obter_produto(current_user.id, variante.produto_id)
+
+    if request.method == 'GET':
+        form = VarianteForm(data={
+            'sku': variante.sku,
+            'tamanho': variante.tamanho,
+            'cor': variante.cor,
+            'custo': variante.custo,
+            'preco': variante.preco,
+            'stock_minimo': variante.stock_minimo,
+            'unidade': variante.unidade,
+        })
+        return render_template(
+            'inventario/variante_form.html', form=form, produto=produto,
+            titulo='Editar variante', variante=variante,
+        )
+
+    form = VarianteForm()
+    if form.validate_on_submit():
+        sku = form.sku.data
+        campos = {}
+        if sku:
+            campos['sku'] = sku
+        opcionais = ('tamanho', 'cor', 'custo', 'preco', 'stock_minimo', 'unidade')
+        for campo in opcionais:
+            if campo in request.form:
+                campos[campo] = getattr(form, campo).data
+        try:
+            services.editar_variante(current_user.id, variante_id, **campos)
+        except services.NaoEncontrado:
+            abort(404)
+        except services.ValidacaoInventario as erro:
+            flash(str(erro), 'erro')
+        except services.ConflitoConcorrencia:
+            flash('A base de dados está temporariamente ocupada. Tenta novamente.', 'erro')
+        except services.IntegridadeInventario:
+            current_app.logger.exception('Falha de integridade ao editar variante %s.', variante_id)
+            flash('Não foi possível guardar a variante. Verifica os dados e tenta novamente.', 'erro')
+        else:
+            flash('Variante actualizada.', 'sucesso')
+            return redirect(url_for(
+                'inventario.variantes_listagem', produto_id=variante.produto_id,
+                estado=request.args.get('estado', 'todos'),
+            ))
+    return render_template(
+        'inventario/variante_form.html', form=form, produto=produto,
+        titulo='Editar variante', variante=variante,
+    )
+
+
+def _variante_ou_404(variante_id):
+    """Localiza a variante do utilizador autenticado ou devolve 404."""
+    variantes = services.listar_variantes(
+        current_user.id, produto_id=None, incluir_arquivadas=True,
+    )
+    variante = next((v for v in variantes if v.id == variante_id), None)
+    if variante is None:
+        abort(404)
+    return variante
+
+
+@bp.route('/variantes/<int:variante_id>/arquivar', methods=['POST'])
+@login_required
+@limiter.limit('10/minute', methods=['POST'])
+def variante_arquivar(variante_id):
+    variante = _variante_ou_404(variante_id)
+    try:
+        resultado = services.eliminar_variante(current_user.id, variante_id)
+    except services.NaoEncontrado:
+        abort(404)
+    except services.ValidacaoInventario as erro:
+        flash(str(erro), 'erro')
+    except services.ConflitoConcorrencia:
+        flash('A base de dados está temporariamente ocupada. Tenta novamente.', 'erro')
+    except services.IntegridadeInventario:
+        current_app.logger.exception('Falha de integridade ao arquivar variante %s.', variante_id)
+        flash('Não foi possível arquivar a variante. Tenta novamente.', 'erro')
+    else:
+        if resultado.arquivado:
+            flash('Variante arquivada. O histórico de movimentos foi preservado.', 'sucesso')
+        else:
+            flash('Variante eliminada.', 'sucesso')
+    return redirect(url_for(
+        'inventario.variantes_listagem', produto_id=variante.produto_id,
+        estado=request.args.get('estado', 'todos'),
+    ))
+
+
+@bp.route('/variantes/<int:variante_id>/reactivar', methods=['POST'])
+@login_required
+@limiter.limit('10/minute', methods=['POST'])
+def variante_reactivar(variante_id):
+    variante = _variante_ou_404(variante_id)
+    try:
+        services.reactivar_variante(current_user.id, variante_id)
+    except services.NaoEncontrado:
+        abort(404)
+    except services.ValidacaoInventario as erro:
+        flash(str(erro), 'erro')
+    except services.ConflitoConcorrencia:
+        flash('A base de dados está temporariamente ocupada. Tenta novamente.', 'erro')
+    except services.IntegridadeInventario:
+        current_app.logger.exception('Falha de integridade ao reactivar variante %s.', variante_id)
+        flash('Não foi possível reactivar a variante. Tenta novamente.', 'erro')
+    else:
+        flash('Variante reactivada.', 'sucesso')
+    return redirect(url_for(
+        'inventario.variantes_listagem', produto_id=variante.produto_id,
+        estado=request.args.get('estado', 'todos'),
+    ))
+
+
+@bp.route('/produtos/<int:produto_id>/variantes/lote', methods=['GET', 'POST'])
+@login_required
+@limiter.limit('10/minute', methods=['POST'])
+def variantes_lote(produto_id):
+    try:
+        produto = services.obter_produto(current_user.id, produto_id)
+    except services.NaoEncontrado:
+        abort(404)
+
+    form = VarianteLoteForm()
+    if form.validate_on_submit():
+        tamanhos = form.tamanhos.data or None
+        cores = form.cores.data or None
+        campos = {
+            'tamanhos': tamanhos,
+            'cores': cores,
+            'custo': form.custo.data,
+            'preco': form.preco.data,
+            'stock_minimo': form.stock_minimo.data,
+            'unidade': form.unidade.data,
+        }
+        try:
+            variantes = services.criar_variantes_lote(
+                current_user.id, produto_id, **campos,
+            )
+        except services.NaoEncontrado:
+            abort(404)
+        except services.ValidacaoInventario as erro:
+            flash(str(erro), 'erro')
+        except services.ConflitoConcorrencia:
+            flash('A base de dados está temporariamente ocupada. Tenta novamente.', 'erro')
+        except services.IntegridadeInventario:
+            current_app.logger.exception('Falha de integridade ao criar variantes em lote.')
+            flash('Não foi possível guardar as variantes. Verifica os dados e tenta novamente.', 'erro')
+        else:
+            flash(f'{len(variantes)} variante(s) criada(s).', 'sucesso')
+            return redirect(url_for(
+                'inventario.variantes_listagem', produto_id=produto_id,
+                estado=request.args.get('estado', 'todos'),
+            ))
+    return render_template(
+        'inventario/variantes_lote.html', form=form, produto=produto,
     )
 
 

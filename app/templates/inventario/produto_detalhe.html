@@ -39,6 +39,7 @@
     </article>
 
     <div class="secao-acoes inventario-detalhe-acoes">
+        <a class="btn-primario" href="{{ url_for('inventario.variantes_listagem', produto_id=produto.id) }}">Gerir variantes</a>
         <a class="btn-primario" href="{{ url_for('inventario.produto_editar', produto_id=produto.id, termo=request.args.get('termo', ''), categoria_id=request.args.get('categoria_id', ''), estado=request.args.get('estado', 'todos')) }}">Editar produto</a>
         <a class="btn-secundario" href="{{ url_for('inventario.produtos', termo=request.args.get('termo', ''), categoria_id=request.args.get('categoria_id', ''), estado=request.args.get('estado', 'todos')) }}">Voltar à listagem</a>
     </div>
