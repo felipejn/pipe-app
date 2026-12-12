@@ -1,6 +1,25 @@
-# PIPE — Estado Actual do Projecto — v1.8.60
+# PIPE — Estado Actual do Projecto — v1.8.61
 
-## Módulo Inventário — gestão de categorias e produtos (2026-12-11)
+## Módulo Inventário — gestão de variantes e SKUs (2026-12-12)
+
+**Concluído**
+- Etapa 5 aprovada: rotas, templates, testes e apresentação de variantes e SKUs do Inventário, com proteção por módulo ativo e isolamento por utilizador.
+- Tarefa 5.1 — Listagem de variantes por produto: rota `variantes_listagem`, template `variantes.html`, tabela com SKU, tamanho, cor, stock, estado, custo efetivo, preço efetivo, ações e navegação ativa.
+- Tarefa 5.2 — Criação e edição individual de variantes: rotas `variante_nova` e `variante_editar`, template partilhado `variante_form.html`, SKU automático (`SPZ-000001`, …) ou manual, campos opcionais preservam ou limpam valores.
+- Tarefa 5.3 — Validação e apresentação do SKU: prefixo `SPZ-` com mínimo de 6 dígitos, máximo de 40 caracteres, geração automática sequencial por utilizador, rejeição de duplicados, ajuda visual no formulário.
+- Tarefa 5.4 — Criação em lote: rota `variantes_lote`, template `variantes_lote.html`, eixos de tamanho/cor (máx. 10 valores cada, até 100 combinações), eixos vazios → `None`, valores duplicados rejeitados, custo/preço/stock mínimo/unidade comuns, SKU gerado pelo serviço, operação atómica.
+- Tarefa 5.5 — Arquivar e reativar variantes: rotas `variante_arquivar` e `variante_reactivar` (POST, CSRF), `eliminar_variante()` elimina sem histórico e arquiva preservando movimentos, `reactivar_variante()` bloqueado se produto arquivado, ações na listagem respeitando o estado.
+- Tarefa 5.6 — Stock, custo e preço efetivos: confirmação de apresentação sem N+1 (stock via `obter_stocks_variantes()` em lote), formatação decimal fixa (stock 3 casas, custo 4, preço 2), valores como `0`, `12.5`, `1234.5678`, variantes arquivadas apresentam dados corretamente.
+- Testes: suite completa do Inventário — 289 passed, sem regressões; `git diff --check` limpo.
+
+**Deploy**
+- Não há alteração de esquema nem migração nova para a Etapa 5. A migration `99dac0140595` da fundação do Inventário continua por aplicar em produção.
+- PythonAnywhere: `git pull` + Reload da aplicação web.
+- Home server: `git pull` + `docker compose up -d --build pipe`.
+
+**Não foi feito:** commit, push, migration ou deploy nesta sessão — pendentes.
+
+---\n\n## Módulo Inventário — gestão de categorias e produtos (2026-12-11)
 
 **Concluído**
 - Tarefa 4 aprovada: Blueprint protegido por autenticação e ativação do módulo; gestão de categorias e listagem/pesquisa de produtos isoladas por utilizador.
@@ -11,6 +30,13 @@
 
 **Deploy**
 - A aplicação necessita da migration do Inventário antes de utilizar o módulo numa base de dados que ainda não tenha o esquema correspondente. Rever e aplicar a migration através do procedimento Flask-Migrate documentado, com backup e validação; depois, PythonAnywhere requer Reload. No home server, reconstruir e actualizar o serviço `pipe` com `docker compose up -d --build pipe`.
+
+## Versão v1.8.61 — 2026-12-12
+
+- Concluída e aprovada a Etapa 5 do Inventário: gestão de variantes e SKUs (listagem, criação/edição individual, SKU automático e manual, criação em lote por tamanho×cor, arquivo e reativação, stock/custo/preço efetivos com indicação de herança).
+- Acrescentados rotas, templates (`variantes.html`, `variante_form.html`, `variantes_lote.html`), navegação e estilos mobile-first com suporte aos temas existentes.
+- Testes de rotas, apresentação e desempenho sem N+1 acrescentados; suite do Inventário: 289 passed, sem regressões; `git diff --check` limpo.
+- Sem alteração de esquema nem migração nova. A migration `99dac0140595` da fundação do Inventário continua por aplicar em produção.
 
 ## Versão v1.8.60 — 2026-12-11
 

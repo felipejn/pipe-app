@@ -15,6 +15,30 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 - Migration criada e testada numa base de dados isolada; testes específicos cobrem modelos, integridade e decimais.
 - Listener SQLite limitado à engine principal da aplicação; configuração própria da BD de tarefas preservada. Fixture de Euromilhões corrigida para criar os utilizadores referenciados.
 
+## [v1.8.61] — 2026-12-12
+Concluída a Etapa 5 do módulo Inventário: gestão de variantes e SKUs.
+
+**Adicionado**
+- Rotas `variantes_listagem`, `variante_nova`, `variante_editar`, `variantes_lote`, `variante_arquivar` e `variante_reactivar` em `app/inventario/routes.py`, com `@login_required`, proteção por módulo ativo, rate limit 10/min em POST, validação de propriedade do produto e isolamento por utilizador (404 para alheios/inexistentes).
+- Templates `variantes.html`, `variante_form.html` e `variantes_lote.html` (novos), mobile-first, com tabela de variantes, formulário de criação/edição e formulário de lote com eixos de tamanho/cor.
+- Estilos em `app/static/css/pipe.css`: tabela de variantes, estados de stock (esgotado/baixo/normal), indicação de origem do custo/preço (Próprio/Herdado), dicas de campo e botões de ação inline.
+- SKU automático sequencial (`SPZ-000001`, …) por utilizador ou SKU manual normalizado (prefixo `SPZ-`, mínimo 6 dígitos, máximo 40 caracteres, rejeição de duplicados).
+- Criação em lote: até 10 tamanhos e 10 cores (100 combinações), eixos vazios → `None`, duplicados rejeitados, custo/preço/stock mínimo/unidade comuns, operação atómica.
+- Arquivar e reativar: eliminação física sem histórico, arquivo preservando movimentos, reativação bloqueada se o produto estiver arquivado.
+- Stock, custo e preço efetivos na listagem com herança do produto, indicação de origem, formatação decimal fixa (stock 3 casas, custo 4, preço 2) e sem consultas N+1.
+- Testes em `tests/test_inventario_variantes.py` e `tests/test_inventario_variantes_form.py` (novos).
+
+**Validação**
+- Suite do Inventário: 289 passed, sem regressões.
+- `python3 -m py_compile` e `git diff --check` sem erros.
+
+**Notas de deploy**
+- Não há alteração de esquema nem migração nova para a Etapa 5. A migration `99dac0140595` da fundação do Inventário continua por aplicar em produção.
+- PythonAnywhere: `git pull` + Reload da aplicação web.
+- Home server: `git pull` + `docker compose up -d --build pipe`.
+
+---
+
 ## [v1.8.60] — 2026-12-11
 Concluída a Tarefa 4 do módulo Inventário: gestão de categorias e produtos.
 
