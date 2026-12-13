@@ -789,6 +789,89 @@ def obter_estado_stock(user_id, variante_id):
     return 'normal'
 
 
+def listar_movimentos(user_id, variante_id, *, tipo=None, motivo=None,
+                      data_de=None, data_ate=None, pagina=1, por_pagina=25):
+    """Lista movimentos de uma variante com paginação e filtros."""
+    user_id = _id_utilizador(user_id)
+
+    try:
+        pagina = int(pagina)
+    except (TypeError, ValueError):
+        raise ValidacaoInventario('Página inválida.')
+    if pagina < 1:
+        raise ValidacaoInventario('A página deve ser superior a zero.')
+
+    try:
+        por_pagina = int(por_pagina)
+    except (TypeError, ValueError):
+        raise ValidacaoInventario('Resultados por página inválidos.')
+    if por_pagina < 1:
+        raise ValidacaoInventario('Resultados por página devem ser superiores a zero.')
+    if por_pagina > 100:
+        por_pagina = 100
+
+    if tipo is not None and tipo not in {'entrada', 'saida', 'ajuste'}:
+        raise ValidacaoInventario('Tipo de movimento inválido.')
+    if motivo is not None and motivo not in _MOTIVOS:
+        raise ValidacaoInventario('Motivo de movimento inválido.')
+
+    if data_de is not None:
+        if isinstance(data_de, str):
+            try:
+                data_de = datetime.fromisoformat(data_de)
+            except ValueError:
+                raise ValidacaoInventario('Data de início inválida.')
+        elif not isinstance(data_de, datetime):
+            raise ValidacaoInventario('Data de início inválida.')
+    if data_ate is not None:
+        if isinstance(data_ate, str):
+            try:
+                data_ate = datetime.fromisoformat(data_ate)
+            except ValueError:
+                raise ValidacaoInventario('Data de fim inválida.')
+        elif not isinstance(data_ate, datetime):
+            raise ValidacaoInventario('Data de fim inválida.')
+    if data_de is not None and data_ate is not None and data_de > data_ate:
+        raise ValidacaoInventario('A data de início não pode ser posterior à data de fim.')
+
+    def consulta(sessao):
+        _variante(sessao, user_id, variante_id)
+
+        base = select(InventarioMovimento).where(
+            InventarioMovimento.user_id == user_id,
+            InventarioMovimento.variante_id == variante_id,
+        )
+        if tipo is not None:
+            base = base.where(InventarioMovimento.tipo == tipo)
+        if motivo is not None:
+            base = base.where(InventarioMovimento.motivo == motivo)
+        if data_de is not None:
+            base = base.where(InventarioMovimento.data_movimento >= data_de)
+        if data_ate is not None:
+            base = base.where(InventarioMovimento.data_movimento <= data_ate)
+
+        total = sessao.scalar(select(func.count()).select_from(base.subquery())) or 0
+
+        stmt = base.order_by(
+            InventarioMovimento.data_movimento.desc(),
+            InventarioMovimento.id.desc(),
+        ).offset((pagina - 1) * por_pagina).limit(por_pagina)
+
+        itens = [_dto_movimento(linha) for linha in sessao.scalars(stmt).all()]
+
+        total_paginas = (total + por_pagina - 1) // por_pagina if total else 0
+
+        return {
+            'itens': itens,
+            'total': total,
+            'pagina': pagina,
+            'por_pagina': por_pagina,
+            'total_paginas': total_paginas,
+        }
+
+    return _ler(consulta)
+
+
 def _listar_por_estado(user_id, *, esgotadas):
     user_id = _id_utilizador(user_id)
 

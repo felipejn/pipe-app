@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block titulo %}{{ produto.nome }} — Histórico de Movimentos — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-pagina-historico">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho inventario-detalhe-cabecalho">
+        <div>
+            <p class="subtitulo">Histórico de movimentos de stock</p>
+            <h1 class="inventario-titulo-produto">{{ produto.nome }}</h1>
+            <p class="inventario-subtitulo-variante">
+                Variante {{ variante.sku }}
+                {% if variante.tamanho or variante.cor %}
+                (
+                {% if variante.tamanho %}{{ variante.tamanho }}{% endif %}
+                {% if variante.tamanho and variante.cor %} / {% endif %}
+                {% if variante.cor %}{{ variante.cor }}{% endif %}
+                )
+                {% endif %}
+            </p>
+        </div>
+        <a class="btn-secundario" href="{{ url_for('inventario.variantes_listagem', produto_id=produto.id, estado=request.args.get('estado', 'todos')) }}">Voltar às variantes</a>
+    </header>
+
+    <section class="inventario-stock-atual cartao-modulo">
+        <div class="modulo-info">
+            <h2>Stock atual</h2>
+            <p class="inventario-stock-valor">
+                {% if stock_atual is not none %}
+                    {{ '{:.3f}'.format(stock_atual) }} {{ variante.unidade }}
+                {% else %}
+                    — {{ variante.unidade }}
+                {% endif %}
+            </p>
+            <span class="inventario-estado-stock inventario-estado-{{ estado_stock }}"
+                  aria-label="Estado de stock: {{ estado_stock }}">
+                {{ estado_stock.replace('_', ' ') | title }}
+            </span>
+            <p class="inventario-dica-campo">O stock atual é calculado a partir de todos os movimentos registados.</p>
+        </div>
+    </section>
+
+    <form method="get" action="{{ url_for('inventario.movimentos_historico', variante_id=variante.id) }}" class="formulario inventario-filtros">
+        <div class="campo-formulario">
+            <label for="filtro-tipo">Tipo</label>
+            <select id="filtro-tipo" class="form-control" name="tipo">
+                <option value=""{% if not filtros.tipo %} selected{% endif %}>Todos</option>
+                <option value="entrada"{% if filtros.tipo == 'entrada' %} selected{% endif %}>Entrada</option>
+                <option value="saida"{% if filtros.tipo == 'saida' %} selected{% endif %}>Saída</option>
+                <option value="ajuste"{% if filtros.tipo == 'ajuste' %} selected{% endif %}>Ajuste</option>
+            </select>
+        </div>
+        <div class="campo-formulario">
+            <label for="filtro-motivo">Motivo</label>
+            <select id="filtro-motivo" class="form-control" name="motivo">
+                <option value=""{% if not filtros.motivo %} selected{% endif %}>Todos</option>
+                <option value="compra"{% if filtros.motivo == 'compra' %} selected{% endif %}>Compra</option>
+                <option value="venda"{% if filtros.motivo == 'venda' %} selected{% endif %}>Venda</option>
+                <option value="producao"{% if filtros.motivo == 'producao' %} selected{% endif %}>Produção</option>
+                <option value="perda"{% if filtros.motivo == 'perda' %} selected{% endif %}>Perda</option>
+                <option value="contagem"{% if filtros.motivo == 'contagem' %} selected{% endif %}>Contagem</option>
+                <option value="outro"{% if filtros.motivo == 'outro' %} selected{% endif %}>Outro</option>
+            </select>
+        </div>
+        <div class="campo-formulario">
+            <label for="filtro-data-de">Data de início</label>
+            <input id="filtro-data-de" class="form-control" type="datetime-local" name="data_de"
+                   value="{{ filtros.data_de or '' }}">
+        </div>
+        <div class="campo-formulario">
+            <label for="filtro-data-ate">Data de fim</label>
+            <input id="filtro-data-ate" class="form-control" type="datetime-local" name="data_ate"
+                   value="{{ filtros.data_ate or '' }}">
+        </div>
+        <div class="secao-acoes inventario-filtros-acoes">
+            <button class="btn-primario" type="submit">Filtrar</button>
+            <a class="btn-secundario" href="{{ url_for('inventario.movimentos_historico', variante_id=variante.id) }}">Limpar filtros</a>
+        </div>
+    </form>
+
+    <section class="inventario-resultados" aria-labelledby="titulo-resultados">
+        <header class="inventario-resultados-cabecalho">
+            <h2 id="titulo-resultados">Movimentos</h2>
+            <p class="inventario-contagem" aria-live="polite">{{ total }} movimento(s)</p>
+        </header>
+    {% if movimentos %}
+    <div class="inventario-variantes-tabela-wrap">
+        <table class="inventario-variantes-tabela">
+            <thead>
+                <tr>
+                    <th>Data / Hora</th>
+                    <th>Tipo</th>
+                    <th>Sentido</th>
+                    <th>Quantidade</th>
+                    <th>Motivo</th>
+                    <th>Nota</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for movimento in movimentos %}
+                <tr>
+                    <td>{{ movimento.data_movimento.strftime('%d/%m/%Y %H:%M') if movimento.data_movimento else '—' }}</td>
+                    <td>{{ movimento.tipo | title }}</td>
+                    <td>{{ movimento.sentido | title if movimento.sentido else '—' }}</td>
+                    <td>{{ '{:.3f}'.format(movimento.quantidade) }} {{ variante.unidade }}</td>
+                    <td>{{ movimento.motivo | title }}</td>
+                    <td>{{ movimento.nota or '—' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="inventario-paginacao">
+        {% if pagina > 1 %}
+        <a class="btn-secundario btn-pequeno" href="{{ url_for('inventario.movimentos_historico', variante_id=variante.id, pagina=pagina-1, por_pagina=por_pagina, tipo=filtros.tipo, motivo=filtros.motivo, data_de=filtros.data_de, data_ate=filtros.data_ate) }}">Anterior</a>
+        {% endif %}
+        <span class="inventario-pagina-atual">Página {{ pagina }} de {{ total_paginas }}</span>
+        {% if pagina < total_paginas %}
+        <a class="btn-secundario btn-pequeno" href="{{ url_for('inventario.movimentos_historico', variante_id=variante.id, pagina=pagina+1, por_pagina=por_pagina, tipo=filtros.tipo, motivo=filtros.motivo, data_de=filtros.data_de, data_ate=filtros.data_ate) }}">Seguinte</a>
+        {% endif %}
+    </div>
+    {% elif filtros.tipo or filtros.motivo or filtros.data_de or filtros.data_ate %}
+    <div class="cartao-modulo inventario-estado-vazio" role="status">
+        <div class="modulo-info">
+            <h3>Sem resultados</h3>
+            <p>Não foram encontrados movimentos com estes filtros.</p>
+        </div>
+    </div>
+    {% else %}
+    <div class="cartao-modulo inventario-estado-vazio" role="status">
+        <div class="modulo-info">
+            <h3>Ainda não há movimentos.</h3>
+            <p>Os movimentos desta variante aparecerão aqui quando forem registados.</p>
+        </div>
+    </div>
+    {% endif %}
+    </section>
+</section>
+{% endblock %}

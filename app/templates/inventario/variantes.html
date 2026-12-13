@@ -43,6 +43,7 @@
                     <th>Estado</th>
                     <th>Custo efetivo</th>
                     <th>Preço efetivo</th>
+                    <th>Histórico</th>
                     <th>Ações</th>
                 </tr>
             </thead>
@@ -83,6 +84,12 @@
                         {% endif %}
                     </td>
                     <td>
+                        <a class="btn-secundario btn-pequeno" href="{{ url_for('inventario.movimentos_historico', variante_id=variante.id) }}">Ver histórico</a>
+                    </td>
+                    <td>
+                        {% if produto.ativo and not produto.arquivado and variante.ativo and not variante.arquivada %}
+                        <a class="btn-secundario btn-pequeno" href="{{ url_for('inventario.movimento_regista', variante_id=variante.id) }}">Registar movimento</a>
+                        {% endif %}
                         {% if variante.arquivada %}
                         <form method="post" action="{{ url_for('inventario.variante_reactivar', variante_id=variante.id) }}" class="acao-inlinia" onsubmit="return confirm('Tem a certeza que pretende reactivar esta variante?')">
                             {{ csrf_token() }}

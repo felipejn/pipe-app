@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }} — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-pagina-formulario">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho inventario-detalhe-cabecalho">
+        <div>
+            <p class="subtitulo">Registo de movimento de stock</p>
+            <h1 class="inventario-titulo-produto">{{ produto.nome }}</h1>
+            <p class="inventario-subtitulo-variante">
+                Variante {{ variante.sku }}
+                {% if variante.tamanho or variante.cor %}
+                (
+                {% if variante.tamanho %}{{ variante.tamanho }}{% endif %}
+                {% if variante.tamanho and variante.cor %} / {% endif %}
+                {% if variante.cor %}{{ variante.cor }}{% endif %}
+                )
+                {% endif %}
+            </p>
+        </div>
+        <a class="btn-secundario" href="{{ url_for('inventario.variantes_listagem', produto_id=produto.id, estado=request.args.get('estado', 'todos')) }}">Voltar às variantes</a>
+    </header>
+
+    <form method="post" class="formulario inventario-formulario" novalidate>
+        {{ form.hidden_tag() }}
+
+        <div class="campo-formulario">
+            {{ form.tipo.label }}
+            {{ form.tipo(class="form-control", id="movimento-tipo") }}
+            {% if form.tipo.errors %}
+            <ul class="erro-campo" id="movimento-tipo-erros" role="alert">
+                {% for erro in form.tipo.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario" id="movimento-sentido-campo">
+            {{ form.sentido.label }}
+            {{ form.sentido(class="form-control", id="movimento-sentido") }}
+            {% if form.sentido.errors %}
+            <ul class="erro-campo" id="movimento-sentido-erros" role="alert">
+                {% for erro in form.sentido.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+            <p class="inventario-dica-campo" id="movimento-sentido-dica">
+                Obrigatório apenas em ajustes de stock.
+            </p>
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.quantidade.label }}
+            {{ form.quantidade(class="form-control", inputmode="decimal", step="0.001",
+                             aria_invalid="true" if form.quantidade.errors else "false",
+                             aria_describedby="movimento-quantidade-erros" if form.quantidade.errors else "",
+                             placeholder="0.000") }}
+            {% if form.quantidade.errors %}
+            <ul class="erro-campo" id="movimento-quantidade-erros" role="alert">
+                {% for erro in form.quantidade.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.motivo.label }}
+            {{ form.motivo(class="form-control") }}
+            {% if form.motivo.errors %}
+            <ul class="erro-campo" id="movimento-motivo-erros" role="alert">
+                {% for erro in form.motivo.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.nota.label }}
+            {{ form.nota(class="form-control", rows="3",
+                         aria_invalid="true" if form.nota.errors else "false",
+                         aria_describedby="movimento-nota-erros" if form.nota.errors else "") }}
+            {% if form.nota.errors %}
+            <ul class="erro-campo" id="movimento-nota-erros" role="alert">
+                {% for erro in form.nota.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <div class="campo-formulario">
+            {{ form.data_movimento.label }}
+            {{ form.data_movimento(class="form-control",
+                                 aria_invalid="true" if form.data_movimento.errors else "false",
+                                 aria_describedby="movimento-data-erros" if form.data_movimento.errors else "") }}
+            {% if form.data_movimento.errors %}
+            <ul class="erro-campo" id="movimento-data-erros" role="alert">
+                {% for erro in form.data_movimento.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+            <p class="inventario-dica-campo">Deixe em branco para usar a data/hora actual.</p>
+        </div>
+
+        <div class="secao-acoes inventario-formulario-acoes">
+            <button class="btn-primario" type="submit">Registar movimento</button>
+            <a class="btn-secundario" href="{{ url_for('inventario.variantes_listagem', produto_id=produto.id, estado=request.args.get('estado', 'todos')) }}">Cancelar</a>
+        </div>
+    </form>
+
+    <script>
+    function atualizarVisibilidadeSentido() {
+        const tipo = document.getElementById('movimento-tipo').value;
+        const campo = document.getElementById('movimento-sentido-campo');
+        const select = document.getElementById('movimento-sentido');
+        if (tipo === 'ajuste') {
+            campo.style.display = '';
+            select.required = true;
+        } else {
+            campo.style.display = 'none';
+            select.required = false;
+            select.value = '';
+        }
+    }
+
+    document.getElementById('movimento-tipo').addEventListener('change', atualizarVisibilidadeSentido);
+    document.addEventListener('DOMContentLoaded', atualizarVisibilidadeSentido);
+    </script>
+</section>
+{% endblock %}

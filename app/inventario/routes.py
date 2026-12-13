@@ -8,6 +8,7 @@ from app.extensions import limiter
 from app.inventario import bp
 from app.inventario.forms import (
     CategoriaForm,
+    MovimentoForm,
     ProdutoForm,
     VarianteForm,
     VarianteLoteForm,
@@ -450,6 +451,160 @@ def variante_reactivar(variante_id):
         'inventario.variantes_listagem', produto_id=variante.produto_id,
         estado=request.args.get('estado', 'todos'),
     ))
+
+
+@bp.route('/variantes/<int:variante_id>/movimentos', methods=['GET', 'POST'])
+@login_required
+@limiter.limit('10/minute', methods=['POST'])
+def movimento_regista(variante_id):
+    """Regista entrada, saída ou ajuste de stock de uma variante."""
+    variante = _variante_ou_404(variante_id)
+    produto = services.obter_produto(current_user.id, variante.produto_id)
+
+    if not variante.ativo or variante.arquivada:
+        flash('Não é possível registar movimentos: a variante está arquivada ou inactiva.', 'erro')
+        return redirect(url_for(
+            'inventario.variantes_listagem', produto_id=variante.produto_id,
+            estado=request.args.get('estado', 'todos'),
+        ))
+    if not produto.ativo or produto.arquivado:
+        flash('Não é possível registar movimentos: o produto está arquivado ou inactivo.', 'erro')
+        return redirect(url_for(
+            'inventario.variantes_listagem', produto_id=variante.produto_id,
+            estado=request.args.get('estado', 'todos'),
+        ))
+
+    form = MovimentoForm()
+    if form.validate_on_submit():
+        tipo = form.tipo.data
+        quantidade = form.quantidade.data
+        motivo = form.motivo.data
+        nota = form.nota.data
+        data_movimento = form.data_movimento.data
+        sentido = form.sentido.data
+
+        try:
+            if tipo == 'entrada':
+                services.registar_entrada(
+                    current_user.id, variante_id, quantidade,
+                    motivo=motivo, nota=nota, data_movimento=data_movimento,
+                )
+            elif tipo == 'saida':
+                services.registar_saida(
+                    current_user.id, variante_id, quantidade,
+                    motivo=motivo, nota=nota, data_movimento=data_movimento,
+                )
+            elif tipo == 'ajuste':
+                services.registar_ajuste(
+                    current_user.id, variante_id, quantidade,
+                    sentido=sentido, motivo=motivo, nota=nota,
+                    data_movimento=data_movimento,
+                )
+        except services.NaoEncontrado:
+            abort(404)
+        except services.ValidacaoInventario as erro:
+            flash(str(erro), 'erro')
+        except services.StockInsuficiente as erro:
+            flash(str(erro), 'erro')
+        except services.ConflitoConcorrencia:
+            flash('A base de dados está temporariamente ocupada. Tenta novamente.', 'erro')
+        except services.IntegridadeInventario:
+            current_app.logger.exception('Falha de integridade ao registar movimento.')
+            flash('Não foi possível registar o movimento. Verifica os dados e tenta novamente.', 'erro')
+        else:
+            flash('Movimento registado.', 'sucesso')
+            return redirect(url_for(
+                'inventario.variantes_listagem', produto_id=variante.produto_id,
+                estado=request.args.get('estado', 'todos'),
+            ))
+
+    return render_template(
+        'inventario/movimento_form.html', form=form, produto=produto,
+        variante=variante, titulo='Registar movimento',
+    )
+
+
+@bp.route('/variantes/<int:variante_id>/movimentos/historico')
+@login_required
+def movimentos_historico(variante_id):
+    """Lista o histórico de movimentos de uma variante."""
+    variante = _variante_ou_404(variante_id)
+    produto = services.obter_produto(current_user.id, variante.produto_id)
+
+    try:
+        pagina = int(request.args.get('pagina', 1))
+    except (TypeError, ValueError):
+        pagina = 1
+    if pagina < 1:
+        pagina = 1
+
+    try:
+        por_pagina = int(request.args.get('por_pagina', 25))
+    except (TypeError, ValueError):
+        por_pagina = 25
+    if por_pagina < 1:
+        por_pagina = 25
+    if por_pagina > 100:
+        por_pagina = 100
+
+    filtros = {
+        'tipo': request.args.get('tipo') or None,
+        'motivo': request.args.get('motivo') or None,
+        'data_de': request.args.get('data_de') or None,
+        'data_ate': request.args.get('data_ate') or None,
+    }
+
+    try:
+        resultado = services.listar_movimentos(
+            current_user.id, variante_id,
+            tipo=filtros['tipo'], motivo=filtros['motivo'],
+            data_de=filtros['data_de'], data_ate=filtros['data_ate'],
+            pagina=pagina, por_pagina=por_pagina,
+        )
+    except services.NaoEncontrado:
+        abort(404)
+    except services.ValidacaoInventario as erro:
+        flash(str(erro), 'erro')
+        return redirect(url_for(
+            'inventario.movimentos_historico', variante_id=variante_id,
+            tipo=filtros['tipo'], motivo=filtros['motivo'],
+            data_de=filtros['data_de'], data_ate=filtros['data_ate'],
+            pagina=1, por_pagina=por_pagina,
+        ))
+    except services.ConflitoConcorrencia:
+        flash('A base de dados está temporariamente ocupada. Tenta novamente.', 'erro')
+        return redirect(url_for(
+            'inventario.movimentos_historico', variante_id=variante_id,
+            tipo=filtros['tipo'], motivo=filtros['motivo'],
+            data_de=filtros['data_de'], data_ate=filtros['data_ate'],
+            pagina=1, por_pagina=por_pagina,
+        ))
+    except services.IntegridadeInventario:
+        current_app.logger.exception('Falha de integridade ao listar movimentos.')
+        flash('Não foi possível carregar o histórico. Tenta novamente.', 'erro')
+        return redirect(url_for(
+            'inventario.movimentos_historico', variante_id=variante_id,
+            tipo=filtros['tipo'], motivo=filtros['motivo'],
+            data_de=filtros['data_de'], data_ate=filtros['data_ate'],
+            pagina=1, por_pagina=por_pagina,
+        ))
+
+    try:
+        stock_atual = services.obter_stock_variante(current_user.id, variante_id)
+        estado_stock = services.obter_estado_stock(current_user.id, variante_id)
+    except services.NaoEncontrado:
+        abort(404)
+
+    return render_template(
+        'inventario/movimentos.html',
+        produto=produto, variante=variante,
+        movimentos=resultado['itens'], total=resultado['total'],
+        pagina=resultado['pagina'], por_pagina=resultado['por_pagina'],
+        total_paginas=resultado['total_paginas'],
+        stock_atual=stock_atual, estado_stock=estado_stock,
+        filtros=filtros,
+        titulo='Histórico de movimentos',
+    )
 
 
 @bp.route('/produtos/<int:produto_id>/variantes/lote', methods=['GET', 'POST'])
