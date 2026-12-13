@@ -1,5 +1,26 @@
 # PIPE — Estado Actual do Projecto — v1.8.61
 
+## Módulo Inventário — gestão de movimentos de stock (2026-12-13)
+
+**Concluído**
+- Etapa 6 aprovada: registo e consulta de movimentos de stock no Inventário, com proteção por módulo ativo, isolamento por utilizador e validação de negócio nos serviços.
+- Tarefa 6.1 — Serviço de listagem de movimentos: `listar_movimentos()` com paginação, filtros por tipo, motivo e intervalo de datas (limites inclusivos, `data_de` > `data_ate` rejeitado), DTO com campos completos (id, tipo, sentido, quantidade, motivo, nota, datas), isolamento por utilizador e variantes arquivadas admissíveis na consulta.
+- Tarefa 6.2 — Registo de movimentos: rota única `GET/POST /inventario/variantes/<id>/movimentos` (`movimento_regista`) + template `movimento_form.html`, despacho por `MovimentoForm.tipo` para entrada, saída e ajuste (sentido aumentar/diminuir), validação de stock nunca negativo dentro de `BEGIN IMMEDIATE`, tratamento de `StockInsuficiente`, `ConflitoConcorrencia` e restantes exceções sem movimentos parciais.
+- Tarefa 6.3 — Histórico de movimentos: rota `GET /inventario/variantes/<id>/movimentos/historico` + template `movimentos.html`, histórico com paginação, filtros, ordenação por data descendente, stock atual apresentado claramente distinguido do histórico (não há cálculo de stock por movimento), histórico acessível também para variantes arquivadas.
+- Tarefa 6.4 — Integração na listagem de variantes: coluna "Registar movimento" na tabela de variantes, visível apenas quando variante e produto estão ambos activos; ações existentes (Editar/Arquivar/Reactivar) preservadas, "Registar movimento" é adicional, não substitutiva; link "Ver histórico" permanece para todas as variantes.
+- Tarefa 6.5 — Validação integrada: coerência entre stock atual e soma dos movimentos, histórico com produto arquivado e variante ativa, isolamento entre utilizadores, CSRF e rate limit, 404 para alheios, rejeição de tipo inválido e submissões inválidas sem criar movimento.
+- Testes: 344 testes do Inventário aprovados, 0 falhas, sem regressões. Suite completa do projeto: 1418 aprovados, 26 falhas preexistentes (25 em `test_assistente_combustiveis.py`, 1 em `test_convites_email.py`) e 1 ignorado.
+- Ficheiros alterados: `app/inventario/routes.py`, `app/inventario/services.py`, `app/templates/inventario/variantes.html` (modificados); `app/templates/inventario/movimento_form.html`, `app/templates/inventario/movimentos.html`, `tests/test_inventario_movimentos_routes.py`, `tests/test_inventario_movimentos_services.py` (novos).
+
+**Deploy**
+- Não há alteração de esquema nem migração nova para a Etapa 6. A migration `99dac0140595` da fundação do Inventário continua por aplicar em produção.
+- PythonAnywhere: `git pull` + Reload da aplicação web.
+- Home server: `git pull` + `docker compose up -d --build pipe`.
+
+**Não foi feito:** commit, push, migration ou deploy nesta sessão — pendentes.
+
+---
+
 ## Módulo Inventário — gestão de variantes e SKUs (2026-12-12)
 
 **Concluído**

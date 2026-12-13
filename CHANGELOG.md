@@ -15,29 +15,33 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 - Migration criada e testada numa base de dados isolada; testes específicos cobrem modelos, integridade e decimais.
 - Listener SQLite limitado à engine principal da aplicação; configuração própria da BD de tarefas preservada. Fixture de Euromilhões corrigida para criar os utilizadores referenciados.
 
-## [v1.8.61] — 2026-12-12
-Concluída a Etapa 5 do módulo Inventário: gestão de variantes e SKUs.
+## [v1.8.62] — 2026-12-13
+Concluída a Etapa 6 do módulo Inventário: gestão de movimentos de stock.
 
 **Adicionado**
-- Rotas `variantes_listagem`, `variante_nova`, `variante_editar`, `variantes_lote`, `variante_arquivar` e `variante_reactivar` em `app/inventario/routes.py`, com `@login_required`, proteção por módulo ativo, rate limit 10/min em POST, validação de propriedade do produto e isolamento por utilizador (404 para alheios/inexistentes).
-- Templates `variantes.html`, `variante_form.html` e `variantes_lote.html` (novos), mobile-first, com tabela de variantes, formulário de criação/edição e formulário de lote com eixos de tamanho/cor.
-- Estilos em `app/static/css/pipe.css`: tabela de variantes, estados de stock (esgotado/baixo/normal), indicação de origem do custo/preço (Próprio/Herdado), dicas de campo e botões de ação inline.
-- SKU automático sequencial (`SPZ-000001`, …) por utilizador ou SKU manual normalizado (prefixo `SPZ-`, mínimo 6 dígitos, máximo 40 caracteres, rejeição de duplicados).
-- Criação em lote: até 10 tamanhos e 10 cores (100 combinações), eixos vazios → `None`, duplicados rejeitados, custo/preço/stock mínimo/unidade comuns, operação atómica.
-- Arquivar e reativar: eliminação física sem histórico, arquivo preservando movimentos, reativação bloqueada se o produto estiver arquivado.
-- Stock, custo e preço efetivos na listagem com herança do produto, indicação de origem, formatação decimal fixa (stock 3 casas, custo 4, preço 2) e sem consultas N+1.
-- Testes em `tests/test_inventario_variantes.py` e `tests/test_inventario_variantes_form.py` (novos).
+- Rota única `GET/POST /inventario/variantes/<id>/movimentos` (`movimento_regista`) em `app/inventario/routes.py`, com `@login_required`, proteção por módulo ativo, rate limit 10/min em POST, validação de propriedade da variante e isolamento por utilizador (404 para alheios/inexistentes), despacho por `MovimentoForm.tipo` para entrada, saída e ajuste (sentido aumentar/diminuir).
+- Rota `GET /inventario/variantes/<id>/movimentos/historico` em `app/inventario/routes.py`, com paginação, filtros por tipo, motivo e intervalo de datas, ordenação descendente por data, stock atual apresentado claramente distinguido do histórico.
+- Função `listar_movimentos()` em `app/inventario/services.py`, com DTO `MovimentoDTO`, paginação, filtros, isolamento por utilizador e variantes arquivadas admissíveis na consulta.
+- Template `movimento_form.html` (novo): formulário único com campo tipo (entrada/saída/ajuste), quantidade, motivo, nota e data do movimento, com sentido condicional para ajustes.
+- Template `movimentos.html` (novo): lista de movimentos com paginação, filtros, stock atual destacado e separação clara entre stock atual e histórico.
+- Coluna "Registar movimento" em `app/templates/inventario/variantes.html`, visível apenas quando variante e produto estão ambos activos; ações existentes (Editar/Arquivar/Reactivar) preservadas, "Registar movimento" é adicional, não substitutiva; link "Ver histórico" permanece para todas as variantes.
+- Regras de validação: stock nunca negativo dentro de `BEGIN IMMEDIATE`, movimentos imutáveis (sem edição/eliminação via UI), rejeição de `StockInsuficiente`, `ConflitoConcorrencia` e restantes exceções sem movimentos parciais, bloqueio de registo para produtos e variantes arquivados.
+- Testes em `tests/test_inventario_movimentos_services.py` e `tests/test_inventario_movimentos_routes.py` (novos).
 
 **Validação**
-- Suite do Inventário: 289 passed, sem regressões.
+- Suite do Inventário: 344 passed, 0 failed, sem regressões.
+- Suite completa do projeto: 1418 passed, 26 failed (preexistentes: 25 em `test_assistente_combustiveis.py`, 1 em `test_convites_email.py`), 1 skipped.
 - `python3 -m py_compile` e `git diff --check` sem erros.
 
 **Notas de deploy**
-- Não há alteração de esquema nem migração nova para a Etapa 5. A migration `99dac0140595` da fundação do Inventário continua por aplicar em produção.
+- Não há alteração de esquema nem migração nova para a Etapa 6. A migration `99dac0140595` da fundação do Inventário continua por aplicar em produção.
 - PythonAnywhere: `git pull` + Reload da aplicação web.
 - Home server: `git pull` + `docker compose up -d --build pipe`.
 
 ---
+
+## [v1.8.61] — 2026-12-12
+Concluída a Etapa 5 do módulo Inventário: gestão de variantes e SKUs.
 
 ## [v1.8.60] — 2026-12-11
 Concluída a Tarefa 4 do módulo Inventário: gestão de categorias e produtos.
