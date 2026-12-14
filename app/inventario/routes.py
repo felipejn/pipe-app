@@ -1,14 +1,18 @@
 """Rotas web de categorias, produtos e variantes do Inventário."""
 from decimal import Decimal
+import unicodedata
 
-from flask import abort, current_app, flash, redirect, render_template, request, url_for
+from flask import abort, current_app, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 
 from app.extensions import limiter
 from app.inventario import bp
 from app.inventario.forms import (
     CategoriaForm,
+    CorrecaoForm,
+    HistoricoFiltrosForm,
     MovimentoForm,
+    OperacaoStockForm,
     ProdutoForm,
     VarianteForm,
     VarianteLoteForm,
@@ -36,7 +40,14 @@ def _filtros_listagem_produtos():
 @bp.route('/')
 @login_required
 def index():
-    return redirect(url_for('inventario.produtos'))
+    """Ecrã inicial do Inventário (Fase 1 do redesign): tarefas e avisos."""
+    produtos = services.listar_produtos(current_user.id, incluir_arquivados=False)
+    return render_template(
+        'inventario/inicio.html',
+        total_produtos=len(produtos),
+        total_em_falta=len(services.listar_esgotadas(current_user.id)),
+        total_baixo=len(services.listar_stock_baixo(current_user.id)),
+    )
 
 
 @bp.route('/produtos')
@@ -702,6 +713,515 @@ def categoria_editar(categoria_id):
     )
 
 
+# ── Fase 2 do redesign: Receber / Entregar (uma operação de cada vez) ─────
+# Rotas finas sobre registar_entrada/registar_saida existentes: sem regras
+# novas, sem stock negativo (o serviço já o impede), movimentos imutáveis.
+
+_TITULO_OPERACAO = {'entrada': 'Receber produtos', 'saida': 'Entregar produtos'}
+_MOTIVOS_OPERACAO = {
+    'entrada': [('compra', 'Chegou uma compra'),
+                ('producao', 'Produzi eu próprio'),
+                ('outro', 'Outro motivo')],
+    'saida': [('venda', 'Entreguei ou vendi'),
+              ('perda', 'Perdeu-se ou estragou-se'),
+              ('outro', 'Outro motivo')],
+}
+_ROTULO_MOTIVO = {valor: rotulo for opcoes in _MOTIVOS_OPERACAO.values()
+                  for valor, rotulo in opcoes}
+_ROTULO_MOTIVO['compra'] = 'Chegou uma compra'
+
+
+def _fmt_quantidade(valor):
+    """Quantidade para ecrã: sem zeros à direita (5.000 -> '5')."""
+    return format(Decimal(valor).normalize(), 'f')
+
+
+def _normalizar_pesquisa(texto):
+    sem_acentos = ''.join(
+        c for c in unicodedata.normalize('NFD', texto or '')
+        if unicodedata.category(c) != 'Mn'
+    )
+    return sem_acentos.casefold()
+
+
+def _rotulo_opcao(produto, variante):
+    partes = [p for p in (variante.tamanho, variante.cor) if p]
+    return produto.nome + (f" ({' · '.join(partes)})" if partes else '')
+
+
+def _opcoes_correspondentes(termo):
+    """Devolve lista de dicts {produto, variante, stock, stock_fmt, rotulo}
+    para opções activas do utilizador que correspondem ao termo.
+    Usada por Receber, Entregar e Stock — mesma lógica, mesmo template de resultados."""
+    if not termo:
+        return []
+    produtos = {p.id: p for p in services.listar_produtos(
+        current_user.id, incluir_arquivados=False)}
+    variantes = [v for v in services.listar_variantes(
+        current_user.id, incluir_arquivadas=False)
+        if v.ativo and v.produto_id in produtos]
+    chave = _normalizar_pesquisa(termo)
+    chave_compacta = ''.join(c for c in chave if c.isalnum())
+
+    def corresponde(variante):
+        produto = produtos[variante.produto_id]
+        campos = [produto.nome, variante.sku, variante.tamanho, variante.cor,
+                  _rotulo_opcao(produto, variante)]
+        for campo in campos:
+            if not campo:
+                continue
+            normalizado = _normalizar_pesquisa(campo)
+            if chave in normalizado:
+                return True
+            if chave_compacta and chave_compacta in ''.join(
+                    c for c in normalizado if c.isalnum()):
+                return True
+        return False
+
+    correspondentes = [v for v in variantes if corresponde(v)]
+    if not correspondentes:
+        return []
+    stocks = services.obter_stocks_variantes(
+        current_user.id, [v.id for v in correspondentes])
+    return [{
+        'produto': produtos[v.produto_id],
+        'variante': v,
+        'stock': stocks.get(v.id, Decimal('0')),
+        'stock_fmt': _fmt_quantidade(stocks.get(v.id, Decimal('0'))),
+        'rotulo': _rotulo_opcao(produtos[v.produto_id], v),
+    } for v in correspondentes]
+
+
+def _pesquisa_operacao(tipo):
+    termo = request.args.get('q', '').strip()
+    resultados = _opcoes_correspondentes(termo) if termo else []
+    return render_template(
+        'inventario/operacao_pesquisa.html', tipo=tipo, termo=termo,
+        titulo=_TITULO_OPERACAO[tipo], resultados=resultados,
+    )
+
+
+@bp.route('/receber')
+@login_required
+def receber():
+    return _pesquisa_operacao('entrada')
+
+
+@bp.route('/entregar')
+@login_required
+def entregar():
+    return _pesquisa_operacao('saida')
+
+
+@bp.route('/stock')
+@login_required
+def stock():
+    """Stock global: pesquisa + filtros + quantidade + ações."""
+    termo = request.args.get('q', '').strip()
+    filtro = request.args.get('filtro', 'todos')
+    if filtro not in ('todos', 'com-stock', 'baixo', 'esgotados'):
+        abort(400)
+
+    produtos = {p.id: p for p in services.listar_produtos(
+        current_user.id, incluir_arquivados=False)}
+    variantes = [v for v in services.listar_variantes(
+        current_user.id, incluir_arquivadas=False)
+        if v.ativo and v.produto_id in produtos]
+
+    if termo:
+        chave = _normalizar_pesquisa(termo)
+        chave_compacta = ''.join(c for c in chave if c.isalnum())
+
+        def corresponde(variante):
+            produto = produtos[variante.produto_id]
+            campos = [produto.nome, variante.sku, variante.tamanho, variante.cor,
+                      _rotulo_opcao(produto, variante)]
+            for campo in campos:
+                if not campo:
+                    continue
+                normalizado = _normalizar_pesquisa(campo)
+                if chave in normalizado:
+                    return True
+                if chave_compacta and chave_compacta in ''.join(
+                        c for c in normalizado if c.isalnum()):
+                    return True
+            return False
+        variantes = [v for v in variantes if corresponde(v)]
+
+    stocks = services.obter_stocks_variantes(
+        current_user.id, [v.id for v in variantes]) if variantes else {}
+
+    itens = []
+    for v in variantes:
+        stock = stocks.get(v.id, Decimal('0'))
+        if stock == 0:
+            estado = 'esgotados'
+        elif stock <= v.stock_minimo:
+            estado = 'baixo'
+        else:
+            estado = 'com-stock'
+        if filtro != 'todos' and estado != filtro:
+            continue
+        itens.append({
+            'produto': produtos[v.produto_id],
+            'variante': v,
+            'stock': stock,
+            'stock_fmt': _fmt_quantidade(stock),
+            'rotulo': _rotulo_opcao(produtos[v.produto_id], v),
+            'estado': estado,
+        })
+
+    # Ordenação: produto (A–Z), depois opção
+    itens.sort(key=lambda x: (x['produto'].nome.lower(), x['rotulo'].lower()))
+
+    return render_template(
+        'inventario/stock.html', termo=termo, filtro=filtro, itens=itens,
+        total=len(itens),
+    )
+
+
+def _preparar_operacao(variante_id, tipo):
+    """(variante, produto, stock) ou redirect para a pesquisa se inactiva."""
+    variante = _variante_ou_404(variante_id)
+    produto = services.obter_produto(current_user.id, variante.produto_id)
+    if (not variante.ativo or variante.arquivada
+            or not produto.ativo or produto.arquivado):
+        flash('Este artigo já não está disponível para operações.', 'erro')
+        destino = 'inventario.receber' if tipo == 'entrada' else 'inventario.entregar'
+        return redirect(url_for(destino))
+    stock = services.obter_stock_variante(current_user.id, variante_id)
+    return variante, produto, stock
+
+
+def _form_operacao(tipo):
+    form = OperacaoStockForm()
+    form.motivo.choices = _MOTIVOS_OPERACAO[tipo]
+    return form
+
+
+def _ecra_operacao(tipo, variante, produto, stock, form):
+    return render_template(
+        'inventario/operacao_form.html', tipo=tipo, form=form,
+        produto=produto, variante=variante, stock=stock,
+        stock_fmt=_fmt_quantidade(stock),
+        rotulo=_rotulo_opcao(produto, variante),
+        titulo=_TITULO_OPERACAO[tipo],
+        motivos=_MOTIVOS_OPERACAO[tipo],
+    )
+
+
+def _opcao_pagina(tipo, variante_id):
+    preparado = _preparar_operacao(variante_id, tipo)
+    if not isinstance(preparado, tuple):
+        return preparado
+    variante, produto, stock = preparado
+    return _ecra_operacao(tipo, variante, produto, stock, _form_operacao(tipo))
+
+
+@bp.route('/receber/<int:variante_id>')
+@login_required
+def receber_opcao(variante_id):
+    return _opcao_pagina('entrada', variante_id)
+
+
+@bp.route('/entregar/<int:variante_id>')
+@login_required
+def entregar_opcao(variante_id):
+    return _opcao_pagina('saida', variante_id)
+
+
+# ── Tarefa 3.4/3.5: Correção de quantidade (preview + token + serviço atómico) ──
+from itsdangerous import TimestampSigner, BadSignature, SignatureExpired
+import json
+import base64
+
+_CORR_SIGNER = lambda: TimestampSigner(current_app.config['SECRET_KEY'])
+_CORR_MAX_AGE = 600  # 10 minutos
+
+
+def _corrigir_preparar(variante_id):
+    """(variante, produto, stock) ou redirect para stock se inactiva/alheia."""
+    variante = _variante_ou_404(variante_id)
+    produto = services.obter_produto(current_user.id, variante.produto_id)
+    if (not variante.ativo or variante.arquivada
+            or not produto.ativo or produto.arquivado):
+        flash('Este artigo já não está disponível para operações.', 'erro')
+        return redirect(url_for('inventario.stock'))
+    stock = services.obter_stock_variante(current_user.id, variante_id)
+    return variante, produto, stock
+
+
+def _gerar_token_correcao(user_id, variante_id, stock_esperado, quantidade_contada):
+    payload = json.dumps({
+        'u': user_id, 'v': variante_id,
+        'e': str(stock_esperado), 'c': str(quantidade_contada),
+    }).encode()
+    signed = _CORR_SIGNER().sign(payload)
+    return base64.urlsafe_b64encode(signed).decode()
+
+
+def _validar_token_correcao(token, user_id, variante_id):
+    try:
+        signed = base64.urlsafe_b64decode(token.encode())
+        payload = _CORR_SIGNER().unsign(signed, max_age=_CORR_MAX_AGE)
+        dados = json.loads(payload.decode())
+    except (BadSignature, SignatureExpired, json.JSONDecodeError, ValueError):
+        return None
+    if int(dados.get('u', -1)) != user_id or int(dados.get('v', -1)) != variante_id:
+        return None
+    try:
+        stock_esperado = Decimal(dados['e'])
+        quantidade_contada = Decimal(dados['c'])
+    except (KeyError, ValueError):
+        return None
+    return stock_esperado, quantidade_contada
+
+
+@bp.route('/corrigir/<int:variante_id>')
+@login_required
+def corrigir_opcao(variante_id):
+    preparado = _corrigir_preparar(variante_id)
+    if isinstance(preparado, tuple):
+        variante, produto, stock = preparado
+        return render_template(
+            'inventario/correcao_form.html',
+            produto=produto, variante=variante,
+            stock=stock, stock_fmt=_fmt_quantidade(stock),
+            rotulo=_rotulo_opcao(produto, variante),
+        )
+    return preparado
+
+
+@bp.route('/corrigir/<int:variante_id>', methods=['POST'])
+@login_required
+@limiter.limit('10/minute', methods=['POST'])
+def corrigir_preview(variante_id):
+    """Passo 1: recebe 'quantidade contada', valida e mostra preview com token."""
+    preparado = _corrigir_preparar(variante_id)
+    if not isinstance(preparado, tuple):
+        return preparado
+    variante, produto, stock = preparado
+    form = CorrecaoForm()
+    if form.validate_on_submit():
+        quantidade = form.quantidade.data
+        if quantidade == stock:
+            return render_template(
+                'inventario/correcao_igual.html',
+                produto=produto, variante=variante,
+                stock_fmt=_fmt_quantidade(stock), unidade=variante.unidade,
+            )
+        # Gera token assinado com stock_esperado e quantidade_contada
+        token = _gerar_token_correcao(current_user.id, variante_id, stock, quantidade)
+        # Calcula preview para o template
+        if quantidade > stock:
+            diff_fmt = '+' + _fmt_quantidade(quantidade - stock)
+            msg = f'Faltam registar {diff_fmt}. Passamos a ter {_fmt_quantidade(quantidade)}.'
+        else:
+            diff_fmt = _fmt_quantidade(stock - quantidade)
+            msg = f'Sobram registadas {diff_fmt}. Passamos a ter {_fmt_quantidade(quantidade)}.'
+        return render_template(
+            'inventario/correcao_confirmar.html',
+            produto=produto, variante=variante,
+            stock_fmt=_fmt_quantidade(stock), unidade=variante.unidade,
+            contada_fmt=_fmt_quantidade(quantidade),
+            novo_stock_fmt=_fmt_quantidade(quantidade),
+            mensagem=msg,
+            token=token,
+        )
+    return render_template(
+        'inventario/correcao_form.html',
+        produto=produto, variante=variante,
+        stock=stock, stock_fmt=_fmt_quantidade(stock),
+        rotulo=_rotulo_opcao(produto, variante),
+        form=form,
+    )
+
+
+@bp.route('/corrigir/<int:variante_id>/confirmar', methods=['POST'])
+@login_required
+@limiter.limit('10/minute', methods=['POST'])
+def corrigir_confirmar(variante_id):
+    """Passo 2: recebe token, valida e chama serviço atómico."""
+    token = request.form.get('token', '')
+    validado = _validar_token_correcao(token, current_user.id, variante_id)
+    if not validado:
+        flash('Token inválido ou expirado. Tente novamente.', 'erro')
+        return redirect(url_for('inventario.corrigir_opcao', variante_id=variante_id))
+    stock_esperado, quantidade_contada = validado
+    try:
+        res = services.corrigir_stock_para(
+            current_user.id, variante_id, quantidade_contada, stock_esperado)
+    except services.StockAlterado:
+        # Stock mudou: mostra nova pré-visualização com stock actual
+        variante = _variante_ou_404(variante_id)
+        produto = services.obter_produto(current_user.id, variante.produto_id)
+        stock_actual = services.obter_stock_variante(current_user.id, variante_id)
+        if quantidade_contada == stock_actual:
+            return render_template(
+                'inventario/correcao_igual.html',
+                produto=produto, variante=variante,
+                stock_fmt=_fmt_quantidade(stock_actual), unidade=variante.unidade,
+            )
+        if quantidade_contada > stock_actual:
+            diff_fmt = '+' + _fmt_quantidade(quantidade_contada - stock_actual)
+            msg = f'Faltam registar {diff_fmt}. Passamos a ter {_fmt_quantidade(quantidade_contada)}.'
+        else:
+            diff_fmt = _fmt_quantidade(stock_actual - quantidade_contada)
+            msg = f'Sobram registadas {diff_fmt}. Passamos a ter {_fmt_quantidade(quantidade_contada)}.'
+        novo_token = _gerar_token_correcao(current_user.id, variante_id, stock_actual, quantidade_contada)
+        flash('O stock foi alterado. Confira e confirme novamente.', 'aviso')
+        return render_template(
+            'inventario/correcao_confirmar.html',
+            produto=produto, variante=variante,
+            stock_fmt=_fmt_quantidade(stock_actual), unidade=variante.unidade,
+            contada_fmt=_fmt_quantidade(quantidade_contada),
+            novo_stock_fmt=_fmt_quantidade(quantidade_contada),
+            mensagem=msg,
+            token=novo_token,
+        )
+    except services.NaoEncontrado:
+        abort(404)
+    except services.ValidacaoInventario as erro:
+        flash(str(erro), 'erro')
+        return redirect(url_for('inventario.corrigir_opcao', variante_id=variante_id))
+    except services.ConflitoConcorrencia:
+        flash('A base de dados está temporariamente ocupada. Tenta novamente.', 'erro')
+        return redirect(url_for('inventario.corrigir_opcao', variante_id=variante_id))
+
+    variante = _variante_ou_404(variante_id)
+    produto = services.obter_produto(current_user.id, variante.produto_id)
+    stock_final = services.obter_stock_variante(current_user.id, variante_id)
+    if res.movimento is None:
+        return render_template(
+            'inventario/correcao_igual.html',
+            produto=produto, variante=variante,
+            stock_fmt=_fmt_quantidade(stock_final), unidade=variante.unidade,
+        )
+    return render_template(
+        'inventario/correcao_resultado.html',
+        produto=produto, variante=variante,
+        stock_anterior_fmt=_fmt_quantidade(res.stock_anterior),
+        contada_fmt=_fmt_quantidade(res.quantidade_contada),
+        stock_final_fmt=_fmt_quantidade(stock_final),
+        unidade=variante.unidade,
+        movimento=res.movimento,
+    )
+
+
+def _confirmar_operacao(tipo, variante_id):
+    """Passo 1 (POST): valida e mostra a confirmação — ainda não grava."""
+    preparado = _preparar_operacao(variante_id, tipo)
+    if not isinstance(preparado, tuple):
+        return preparado
+    variante, produto, stock = preparado
+    form = _form_operacao(tipo)
+    if form.validate_on_submit():
+        quantidade = form.quantidade.data
+        if tipo == 'saida' and quantidade > stock:
+            flash(f'Só temos {_fmt_quantidade(stock)} deste artigo. '
+                  'Entrega uma quantidade menor.', 'erro')
+        else:
+            novo_stock = stock + quantidade if tipo == 'entrada' else stock - quantidade
+            return render_template(
+                'inventario/operacao_confirmar.html', tipo=tipo, form=form,
+                produto=produto, variante=variante,
+                rotulo=_rotulo_opcao(produto, variante),
+                quantidade_fmt=_fmt_quantidade(quantidade),
+                stock_fmt=_fmt_quantidade(stock),
+                novo_stock_fmt=_fmt_quantidade(novo_stock),
+                motivo_rotulo=_ROTULO_MOTIVO.get(form.motivo.data, form.motivo.data),
+                unidade=variante.unidade,
+            )
+    return _ecra_operacao(tipo, variante, produto, stock, form)
+
+
+@bp.route('/receber/<int:variante_id>', methods=['POST'])
+@login_required
+@limiter.limit('10/minute', methods=['POST'])
+def receber_confirmar_passo1(variante_id):
+    return _confirmar_operacao('entrada', variante_id)
+
+
+@bp.route('/entregar/<int:variante_id>', methods=['POST'])
+@login_required
+@limiter.limit('10/minute', methods=['POST'])
+def entregar_confirmar_passo1(variante_id):
+    return _confirmar_operacao('saida', variante_id)
+
+
+def _gravar_operacao(tipo, variante_id):
+    """Passo 2 (POST): grava uma única operação via serviço existente."""
+    preparado = _preparar_operacao(variante_id, tipo)
+    if not isinstance(preparado, tuple):
+        return preparado
+    variante, produto, stock = preparado
+    form = _form_operacao(tipo)
+    destino_form = ('inventario.entregar_opcao' if tipo == 'saida'
+                    else 'inventario.receber_opcao')
+    if not form.validate_on_submit():
+        return redirect(url_for(destino_form, variante_id=variante_id))
+    try:
+        if tipo == 'entrada':
+            services.registar_entrada(
+                current_user.id, variante_id, form.quantidade.data,
+                motivo=form.motivo.data, nota=form.nota.data or None)
+        else:
+            services.registar_saida(
+                current_user.id, variante_id, form.quantidade.data,
+                motivo=form.motivo.data, nota=form.nota.data or None)
+    except services.NaoEncontrado:
+        abort(404)
+    except services.StockInsuficiente:
+        flash(f'Só temos {_fmt_quantidade(stock)} deste artigo. '
+              'Entrega uma quantidade menor.', 'erro')
+        return redirect(url_for(destino_form, variante_id=variante_id))
+    except services.ValidacaoInventario as erro:
+        flash(str(erro), 'erro')
+        return redirect(url_for(destino_form, variante_id=variante_id))
+    except services.ConflitoConcorrencia:
+        flash('A base de dados está temporariamente ocupada. Tenta novamente.', 'erro')
+        return redirect(url_for(destino_form, variante_id=variante_id))
+    session['ultima_operacao_inv'] = {
+        'tipo': tipo, 'variante_id': variante_id,
+        'quantidade': str(form.quantidade.data), 'motivo': form.motivo.data,
+    }
+    return redirect(url_for('inventario.operacao_resultado',
+                            variante_id=variante_id))
+
+
+@bp.route('/receber/<int:variante_id>/confirmar', methods=['POST'])
+@login_required
+@limiter.limit('10/minute', methods=['POST'])
+def receber_gravar(variante_id):
+    return _gravar_operacao('entrada', variante_id)
+
+
+@bp.route('/entregar/<int:variante_id>/confirmar', methods=['POST'])
+@login_required
+@limiter.limit('10/minute', methods=['POST'])
+def entregar_gravar(variante_id):
+    return _gravar_operacao('saida', variante_id)
+
+
+@bp.route('/operacao/<int:variante_id>/resultado')
+@login_required
+def operacao_resultado(variante_id):
+    dados = session.pop('ultima_operacao_inv', None)
+    if not dados or dados.get('variante_id') != variante_id:
+        return redirect(url_for('inventario.index'))
+    variante = _variante_ou_404(variante_id)
+    produto = services.obter_produto(current_user.id, variante.produto_id)
+    stock = services.obter_stock_variante(current_user.id, variante_id)
+    return render_template(
+        'inventario/operacao_resultado.html', tipo=dados['tipo'],
+        produto=produto, variante=variante,
+        rotulo=_rotulo_opcao(produto, variante),
+        quantidade_fmt=_fmt_quantidade(Decimal(dados['quantidade'])),
+        stock_fmt=_fmt_quantidade(stock), unidade=variante.unidade,
+        motivo_rotulo=_ROTULO_MOTIVO.get(dados['motivo'], dados['motivo']),
+    )
+
+
 @bp.route('/categorias/<int:categoria_id>/eliminar', methods=['POST'])
 @login_required
 @limiter.limit('10/minute', methods=['POST'])
@@ -715,3 +1235,61 @@ def categoria_eliminar(categoria_id):
     else:
         flash('Categoria eliminada.', 'sucesso')
     return redirect(url_for('inventario.categorias'))
+
+
+@bp.route('/historico')
+@login_required
+def historico_global():
+    """Página de histórico global de movimentos."""
+    form = HistoricoFiltrosForm(request.args, meta={'csrf': False})
+
+    # Validar formulário (apenas para capturar erros de validação)
+    if not form.validate():
+        # Se parâmetros inválidos, usar valores por defeito e mostrar erro
+        flash('Parâmetros de filtro inválidos.', 'erro')
+        form = HistoricoFiltrosForm(meta={'csrf': False})
+
+    try:
+        resultado = services.listar_movimentos_global(
+            current_user.id,
+            termo=form.q.data or None,
+            produto_id=form.produto_id.data or None,
+            variante_id=form.variante_id.data or None,
+            tipo=form.tipo.data or None,
+            motivo=form.motivo.data or None,
+            data_de=form.data_de.data or None,
+            data_ate=form.data_ate.data or None,
+            pagina=form.pagina.data,
+            por_pagina=form.por_pagina.data,
+        )
+    except services.ValidacaoInventario as e:
+        flash(str(e), 'erro')
+        resultado = {'itens': [], 'total': 0, 'pagina': 1, 'por_pagina': 25, 'total_paginas': 0}
+
+    # Carregar listas para selects dos filtros (v1: todas as variantes activas do utilizador)
+    produtos_disponiveis = services.listar_produtos(current_user.id, incluir_arquivados=False)
+    # Variantes: apenas activas e não arquivadas, de produtos activos e não arquivados
+    variantes_disponiveis = services.listar_variantes_para_filtro(current_user.id)
+
+    # Preparar filtros para template (preservar na paginação)
+    filtros = {
+        'q': form.q.data or '',
+        'produto_id': form.produto_id.data or '',
+        'variante_id': form.variante_id.data or '',
+        'tipo': form.tipo.data or '',
+        'motivo': form.motivo.data or '',
+        'data_de': form.data_de.data or '',
+        'data_ate': form.data_ate.data or '',
+    }
+
+    return render_template(
+        'inventario/historico.html',
+        movimentos=resultado['itens'],
+        total=resultado['total'],
+        pagina=resultado['pagina'],
+        por_pagina=resultado['por_pagina'],
+        total_paginas=resultado['total_paginas'],
+        filtros=filtros,
+        produtos_disponiveis=produtos_disponiveis,
+        variantes_disponiveis=variantes_disponiveis,
+    )

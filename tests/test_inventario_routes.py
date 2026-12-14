@@ -107,8 +107,10 @@ def test_modulo_activo_abre_dashboard_indice_e_listagem(app, client):
 
     assert dashboard.status_code == 200
     assert b'href="/inventario/"' in dashboard.data
-    assert indice.status_code == 302
-    assert indice.headers['Location'].endswith('/inventario/produtos')
+    # Fase 1 do redesign: `/inventario/` é o ecrã inicial de tarefas (200),
+    # já não um redireccionamento para a listagem de produtos.
+    assert indice.status_code == 200
+    assert b'Receber produtos' in indice.data
     assert listagem.status_code == 200
     assert produtos.status_code == 200
 

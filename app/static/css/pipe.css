@@ -2700,6 +2700,91 @@ input[type="date"] {
     .inventario-detalhe-descricao { grid-column: 1 / -1; }
 }
 
+/* ── Inventário: redesign Fase 1 (navegação, início, componentes) ── */
+.inv-nav { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; }
+.inv-nav-grupo { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.inv-nav-config { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.inv-nav-rotulo { color: var(--cor-texto-subtil); font-size: 0.8rem; }
+.inv-nav .btn-filtro { display: inline-flex; align-items: center; min-height: 44px; padding: 0.5rem 1rem; }
+.inventario-inicio .inv-titulo-seccao { font-size: 1.05rem; margin: 1.5rem 0 0.75rem; }
+.inv-aviso { background: var(--cor-superficie); border: 1px solid var(--cor-aviso-texto); border-radius: var(--raio); padding: 1rem; margin-bottom: 0.5rem; }
+.inv-aviso h2 { font-size: 1rem; margin-bottom: 0.35rem; }
+.inv-aviso p { margin: 0.25rem 0; }
+.inv-tarefas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+.inv-tarefa { display: flex; flex-direction: column; gap: 0.3rem; min-height: 118px; padding: 1rem; background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--raio); color: var(--cor-texto); transition: border-color 0.2s; }
+.inv-tarefa:hover { border-color: var(--cor-primaria); color: var(--cor-texto); }
+.inv-tarefa:focus-visible, .inv-nav .btn-filtro:focus-visible { outline: 2px solid var(--cor-primaria); outline-offset: 2px; }
+.inv-tarefa--destaque { border-color: var(--cor-primaria); }
+.inv-tarefa-simbolo { font-size: 1.4rem; line-height: 1; color: var(--cor-primaria); }
+.inv-tarefa-titulo { font-weight: 700; font-size: 1.02rem; overflow-wrap: anywhere; }
+.inv-tarefa-texto { color: var(--cor-texto-suave); font-size: 0.88rem; }
+.inv-config-resumo { color: var(--cor-texto-suave); }
+.inv-config-resumo p { max-width: 65ch; }
+.inv-config-acoes { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.75rem; }
+.inv-config-acoes > * { display: inline-flex; align-items: center; min-height: 44px; }
+.inv-avatar { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: var(--cor-superficie-2); border: 1px solid var(--cor-borda); color: var(--cor-primaria); font-weight: 700; }
+.inventario-produto-cartao { display: flex; gap: 0.75rem; align-items: flex-start; }
+@media (min-width: 700px) {
+    .inv-tarefas { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+/* ── Inventário: redesign Fase 2 (receber/entregar) ── */
+.inv-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.inv-pesquisa { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-end; margin-bottom: 1rem; }
+.inv-pesquisa .campo-formulario { flex: 1 1 220px; margin: 0; }
+.inv-pesquisa-input { min-height: 52px; font-size: 1.05rem; }
+.inv-pesquisa-btn { min-height: 52px; padding-inline: 1.4rem; }
+.inv-resultados { list-style: none; display: grid; gap: 0.6rem; margin: 0.5rem 0 1rem; padding: 0; }
+.inv-resultado { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: baseline; justify-content: space-between; min-height: 52px; padding: 0.8rem 1rem; background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--raio); color: var(--cor-texto); }
+.inv-resultado:hover, .inv-resultado:focus-visible { border-color: var(--cor-primaria); color: var(--cor-texto); outline: none; }
+.inv-resultado-rotulo { font-weight: 600; overflow-wrap: anywhere; }
+.inv-resultado-stock { color: var(--cor-texto-suave); }
+.inv-stock-atual { font-size: 1.05rem; margin-top: 0.4rem; }
+.inv-qtd { display: flex; gap: 0.5rem; align-items: stretch; }
+.inv-qtd-btn { min-width: 52px; min-height: 52px; font-size: 1.3rem; padding: 0; }
+.inv-qtd-input { flex: 1 1 auto; min-height: 52px; font-size: 1.3rem; text-align: center; }
+.inv-motivos { border: 0; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.inv-motivos legend { font-weight: 600; margin-bottom: 0.5rem; padding: 0; }
+.inv-motivo { display: flex; align-items: center; gap: 0.7rem; min-height: 52px; padding: 0.7rem 1rem; background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--raio); cursor: pointer; }
+.inv-motivo:has(input:checked) { border-color: var(--cor-primaria); }
+.inv-motivo input { width: 22px; height: 22px; accent-color: var(--cor-primaria); flex: 0 0 auto; }
+.inv-motivo:focus-within { outline: 2px solid var(--cor-primaria); outline-offset: 2px; }
+.inv-nota summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--cor-primaria); }
+.inv-confirmar-linha { font-size: 1.15rem; }
+.inv-confirmar-stock { font-size: 1.05rem; }
+.inv-resultado-final h1 { font-size: 1.5rem; margin-bottom: 0.5rem; }
+@media (min-width: 700px) {
+    .inv-operacao-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .inv-operacao-form .inv-motivos, .inv-operacao-form .inv-nota,
+    .inv-operacao-form .inventario-formulario-acoes { grid-column: 1 / -1; }
+}
+
+/* ── Inventário: redesign Fase 3 (stock global + correção) ── */
+.inv-filtros { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+.inv-filtros .btn-filtro { min-height: 44px; padding: 0.5rem 1rem; }
+.inv-stock-lista { list-style: none; display: grid; gap: 0.5rem; margin: 0; padding: 0; }
+.inv-stock-item { display: grid; grid-template-columns: 1fr auto auto; gap: 0.75rem; align-items: center; min-height: 56px; padding: 0.75rem 1rem; background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--raio); }
+.inv-stock-item:hover { border-color: var(--cor-primaria); }
+.inv-stock-item.inv-stock-esgotado { opacity: 0.7; }
+.inv-stock-info { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+.inv-stock-rotulo { font-weight: 600; overflow-wrap: anywhere; }
+.inv-stock-estado { font-size: 0.88rem; color: var(--cor-texto-suave); }
+.inv-stock-quantidade { display: flex; align-items: center; justify-content: flex-end; font-size: 1.15rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inv-stock-acoes { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; }
+.inv-acao { min-height: 44px; padding: 0.5rem 0.9rem; font-size: 0.9rem; }
+@media (max-width: 520px) {
+    .inv-stock-item { grid-template-columns: 1fr; }
+    .inv-stock-quantidade { justify-content: flex-start; }
+    .inv-stock-acoes { justify-content: flex-start; width: 100%; }
+}
+@media (min-width: 700px) {
+    .inv-nav-grupo { gap: 0.5rem; }
+}
+
+/* Estados de stock nas variantes (compat. existente) */
+.inventario-estado-stock.inventario-estado-esgotado { background: var(--cor-erro); color: var(--cor-erro-texto); }
+.inventario-estado-stock.inventario-estado-stock_baixo { background: var(--cor-aviso-texto); color: #000; }
+.inventario-estado-stock.inventario-estado-normal { background: var(--cor-sucesso); color: var(--cor-sucesso-texto); }
+
 .nota-criar-cartao {
     background: var(--cor-superficie);
     border: 1px solid var(--cor-borda);

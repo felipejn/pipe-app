@@ -1,12 +1,34 @@
-<nav class="modulo-nav" aria-label="Navegação do Inventário">
-    <a class="btn-filtro{% if request.endpoint in ('inventario.produtos', 'inventario.produto_novo', 'inventario.produto_detalhe', 'inventario.produto_editar') %} activo{% endif %}"
-       href="{{ url_for('inventario.produtos') }}"
-       {% if request.endpoint in ('inventario.produtos', 'inventario.produto_novo', 'inventario.produto_detalhe', 'inventario.produto_editar', 'inventario.variantes_listagem') %}aria-current="page"{% endif %}>
-        Produtos
-    </a>
-    <a class="btn-filtro{% if request.endpoint in ('inventario.categorias', 'inventario.categoria_nova', 'inventario.categoria_editar') %} activo{% endif %}"
-       href="{{ url_for('inventario.categorias') }}"
-       {% if request.endpoint in ('inventario.categorias', 'inventario.categoria_nova', 'inventario.categoria_editar') %}aria-current="page"{% endif %}>
-        Categorias
-    </a>
+{# Navegação do Inventário — diária (Início/Stock/Produtos) separada da configuração. #}
+{% set endpoint = request.endpoint or '' %}
+{% set diario = ('inventario.index', 'inventario.stock', 'inventario.historico_global',
+                 'inventario.produtos', 'inventario.produto_novo', 'inventario.produto_detalhe',
+                 'inventario.produto_editar',
+                 'inventario.variantes_listagem', 'inventario.variante_nova',
+                 'inventario.variante_editar', 'inventario.variantes_lote',
+                 'inventario.variante_arquivar', 'inventario.variante_reactivar',
+                 'inventario.movimento_regista', 'inventario.movimentos_historico',
+                 'inventario.corrigir_opcao') %}
+{% set config = ('inventario.categorias', 'inventario.categoria_nova',
+                 'inventario.categoria_editar', 'inventario.categoria_eliminar') %}
+<nav class="inv-nav" aria-label="Navegação do Inventário">
+    <div class="inv-nav-grupo">
+        <a class="btn-filtro{% if endpoint == 'inventario.index' %} activo{% endif %}"
+           href="{{ url_for('inventario.index') }}"
+           {% if endpoint == 'inventario.index' %}aria-current="page"{% endif %}>Início</a>
+        <a class="btn-filtro{% if endpoint == 'inventario.stock' %} activo{% endif %}"
+           href="{{ url_for('inventario.stock') }}"
+           {% if endpoint == 'inventario.stock' %}aria-current="page"{% endif %}>Stock</a>
+        <a class="btn-filtro{% if endpoint == 'inventario.historico_global' %} activo{% endif %}"
+           href="{{ url_for('inventario.historico_global') }}"
+           {% if endpoint == 'inventario.historico_global' %}aria-current="page"{% endif %}>Histórico</a>
+        <a class="btn-filtro{% if endpoint in diario and endpoint not in ('inventario.index', 'inventario.stock', 'inventario.historico_global') %} activo{% endif %}"
+           href="{{ url_for('inventario.produtos') }}"
+           {% if endpoint in diario and endpoint not in ('inventario.index', 'inventario.stock', 'inventario.historico_global') %}aria-current="page"{% endif %}>Produtos</a>
+    </div>
+    <div class="inv-nav-config">
+        <span class="inv-nav-rotulo">Configuração</span>
+        <a class="btn-filtro{% if endpoint in config %} activo{% endif %}"
+           href="{{ url_for('inventario.categorias') }}"
+           {% if endpoint in config %}aria-current="page"{% endif %}>Categorias</a>
+    </div>
 </nav>

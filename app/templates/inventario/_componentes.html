@@ -1,0 +1,57 @@
+{# Componentes reutilizáveis do Inventário (Fase 1 do redesign).
+   Macros importadas com: {% import "inventario/_componentes.html" as inv %} #}
+
+{% macro cartao_tarefa(href, titulo, texto, simbolo, destaque=false) %}
+<a class="inv-tarefa{% if destaque %} inv-tarefa--destaque{% endif %}" href="{{ href }}">
+    <span class="inv-tarefa-simbolo" aria-hidden="true">{{ simbolo }}</span>
+    <span class="inv-tarefa-titulo">{{ titulo }}</span>
+    <span class="inv-tarefa-texto">{{ texto }}</span>
+</a>
+{% endmacro %}
+
+{% macro estado_vazio(titulo, texto, href=None, texto_acao=None) %}
+<div class="cartao-modulo inventario-estado-vazio" role="status">
+    <div class="modulo-info">
+        <h3>{{ titulo }}</h3>
+        <p>{{ texto }}</p>
+        {% if href %}
+        <p><a class="btn-primario" href="{{ href }}">{{ texto_acao }}</a></p>
+        {% endif %}
+    </div>
+</div>
+{% endmacro %}
+
+{# Espaço reservado para a fotografia do produto: hoje mostra as iniciais;
+   quando houver fotografias (fase própria, com esquema/arquivo), este é
+   o único ponto a adaptar. #}
+{% macro avatar_produto(nome) %}
+<span class="inv-avatar" aria-hidden="true">{{ nome.strip()[:1].upper() if nome.strip() else '?' }}</span>
+{% endmacro %}
+
+
+{# Linha de movimento do histórico global (mov = HistoricoGlobalDTO).
+   O link no nome do produto abre o histórico individual da variante
+   correspondente (rota existente inventario.movimentos_historico). #}
+{% macro render_movimento_global_linha(mov) %}
+<tr>
+    <td>{{ mov.data_movimento.strftime('%d/%m/%Y %H:%M') if mov.data_movimento else '—' }}</td>
+    <td>
+        <a href="{{ url_for('inventario.movimentos_historico', variante_id=mov.variante_id) }}">
+            {{ mov.produto_nome }}
+        </a>
+    </td>
+    <td>
+        {{ mov.variante_sku }}
+        {% if mov.variante_tamanho or mov.variante_cor %}
+        ({% if mov.variante_tamanho %}{{ mov.variante_tamanho }}{% endif %}
+        {% if mov.variante_tamanho and mov.variante_cor %} / {% endif %}
+        {% if mov.variante_cor %}{{ mov.variante_cor }}{% endif %})
+        {% endif %}
+    </td>
+    <td>{{ {'entrada': 'Entrada de stock', 'saida': 'Saída de stock', 'ajuste': 'Ajuste de contagem'}[mov.tipo] }}</td>
+    <td>{{ {'aumentar': 'Aumenta', 'diminuir': 'Diminui'}.get(mov.sentido, '—') }}</td>
+    <td>{{ '{:.3f}'.format(mov.quantidade).replace('.', ',') }} {{ mov.unidade }}</td>
+    <td>{{ mov.motivo | title }}</td>
+    <td>{{ mov.nota or '—' }}</td>
+</tr>
+{% endmacro %}

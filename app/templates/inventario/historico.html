@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% import "inventario/_componentes.html" as inv %}
+{% block titulo %}Histórico - Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-historico">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho">
+        <div>
+            <h1>Histórico</h1>
+            <p class="subtitulo">Todos os movimentos de stock.</p>
+        </div>
+    </header>
+
+    <!-- Pesquisa -->
+    <form method="get" class="formulario inv-pesquisa" role="search">
+        <div class="campo-formulario">
+            <label for="q">Procurar por produto, variante, SKU, tamanho ou cor</label>
+            <input id="q" class="form-control inv-pesquisa-input" type="search" name="q"
+                   value="{{ filtros.q }}" placeholder="Ex.: T-shirt azul M" autofocus>
+        </div>
+        <button class="btn-primario inv-pesquisa-btn" type="submit">Procurar</button>
+    </form>
+
+    <!-- Filtros avançados (colapsável em mobile) -->
+    <details class="inv-filtros-avancados">
+        <summary>Filtros avançados</summary>
+        <form method="get" class="formulario inv-filtros-form" role="search">
+            <input type="hidden" name="q" value="{{ filtros.q }}">
+
+            <div class="filtros-grid">
+                <div class="campo-formulario">
+                    <label for="produto_id">Produto</label>
+                    <select id="produto_id" class="form-control" name="produto_id">
+                        <option value="">Todos</option>
+                        {% for p in produtos_disponiveis %}
+                        <option value="{{ p.id }}" {% if filtros.produto_id == p.id|string %}selected{% endif %}>{{ p.nome }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="campo-formulario">
+                    <label for="variante_id">Variante</label>
+                    <select id="variante_id" class="form-control" name="variante_id">
+                        <option value="">Todas</option>
+                        {% for v in variantes_disponiveis %}
+                        <option value="{{ v.id }}" {% if filtros.variante_id == v.id|string %}selected{% endif %}>
+                            {{ v.sku }} {% if v.tamanho or v.cor %}({% if v.tamanho %}{{ v.tamanho }}{% endif %}{% if v.tamanho and v.cor %} / {% endif %}{% if v.cor %}{{ v.cor }}{% endif %}){% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="campo-formulario">
+                    <label for="tipo">Tipo</label>
+                    <select id="tipo" class="form-control" name="tipo">
+                        <option value="" {% if not filtros.tipo %}selected{% endif %}>Todos</option>
+                        <option value="entrada" {% if filtros.tipo == 'entrada' %}selected{% endif %}>Entrada</option>
+                        <option value="saida" {% if filtros.tipo == 'saida' %}selected{% endif %}>Saída</option>
+                        <option value="ajuste" {% if filtros.tipo == 'ajuste' %}selected{% endif %}>Ajuste</option>
+                    </select>
+                </div>
+                <div class="campo-formulario">
+                    <label for="motivo">Motivo</label>
+                    <select id="motivo" class="form-control" name="motivo">
+                        <option value="" {% if not filtros.motivo %}selected{% endif %}>Todos</option>
+                        <option value="compra" {% if filtros.motivo == 'compra' %}selected{% endif %}>Compra</option>
+                        <option value="venda" {% if filtros.motivo == 'venda' %}selected{% endif %}>Venda</option>
+                        <option value="producao" {% if filtros.motivo == 'producao' %}selected{% endif %}>Produção</option>
+                        <option value="perda" {% if filtros.motivo == 'perda' %}selected{% endif %}>Perda</option>
+                        <option value="contagem" {% if filtros.motivo == 'contagem' %}selected{% endif %}>Contagem</option>
+                        <option value="outro" {% if filtros.motivo == 'outro' %}selected{% endif %}>Outro</option>
+                    </select>
+                </div>
+                <div class="campo-formulario">
+                    <label for="data_de">Data de início</label>
+                    <input id="data_de" class="form-control" type="datetime-local" name="data_de"
+                           value="{{ filtros.data_de }}">
+                </div>
+                <div class="campo-formulario">
+                    <label for="data_ate">Data de fim</label>
+                    <input id="data_ate" class="form-control" type="datetime-local" name="data_ate"
+                           value="{{ filtros.data_ate }}">
+                </div>
+            </div>
+            <div class="secao-acoes inv-filtros-acoes">
+                <button class="btn-primario" type="submit">Filtrar</button>
+                <a class="btn-secundario" href="{{ url_for('inventario.historico_global') }}">Limpar filtros</a>
+            </div>
+        </form>
+    </details>
+
+    <!-- Tabela de resultados -->
+    <section class="inventario-resultados" aria-labelledby="titulo-resultados">
+        <header class="inventario-resultados-cabecalho">
+            <h2 id="titulo-resultados">Movimentos</h2>
+            <p class="inventario-contagem" aria-live="polite">{{ total }} movimento(s)</p>
+        </header>
+
+        {% if movimentos %}
+        <div class="inventario-tabela-wrap">
+            <table class="inventario-tabela">
+                <thead>
+                    <tr>
+                        <th scope="col">Data / Hora</th>
+                        <th scope="col">Produto</th>
+                        <th scope="col">Variante</th>
+                        <th scope="col">Tipo</th>
+                        <th scope="col">Sentido</th>
+                        <th scope="col">Quantidade</th>
+                        <th scope="col">Motivo</th>
+                        <th scope="col">Nota</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for mov in movimentos %}
+                    {{ inv.render_movimento_global_linha(mov) }}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Paginação — preserva TODOS os filtros -->
+        <div class="inventario-paginacao">
+            {% if pagina > 1 %}
+            <a class="btn-secundario btn-pequeno"
+               href="{{ url_for('inventario.historico_global', pagina=pagina-1, por_pagina=por_pagina, **filtros) }}">Anterior</a>
+            {% endif %}
+            <span class="inventario-pagina-atual">Página {{ pagina }} de {{ total_paginas }}</span>
+            {% if pagina < total_paginas %}
+            <a class="btn-secundario btn-pequeno"
+               href="{{ url_for('inventario.historico_global', pagina=pagina+1, por_pagina=por_pagina, **filtros) }}">Seguinte</a>
+            {% endif %}
+        </div>
+
+        {% elif filtros.q or filtros.tipo or filtros.motivo or filtros.data_de or filtros.data_ate or filtros.produto_id or filtros.variante_id %}
+        <div class="cartao-modulo inventario-estado-vazio" role="status">
+            <div class="modulo-info">
+                <h3>Sem resultados</h3>
+                <p>Não foram encontrados movimentos com estes filtros.</p>
+            </div>
+        </div>
+        {% else %}
+        <div class="cartao-modulo inventario-estado-vazio" role="status">
+            <div class="modulo-info">
+                <h3>Sem movimentos</h3>
+                <p>Os movimentos aparecerão aqui quando forem registados.</p>
+            </div>
+        </div>
+        {% endif %}
+    </section>
+</section>
+{% endblock %}

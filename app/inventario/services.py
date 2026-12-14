@@ -6,12 +6,12 @@ fazem um único commit e revertem a transacção completa perante qualquer erro.
 As funções privadas recebem sempre a sessão da operação chamadora.
 """
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 import re
 import sqlite3
 
-from sqlalchemy import case, cast, func, select, text, Integer
+from sqlalchemy import case, cast, func, or_, select, text, Integer
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
@@ -22,7 +22,7 @@ from app.inventario.models import (
 )
 
 TIMEOUT_BLOQUEIO_SEGUNDOS = 5
-_ESCALAS = {'custo': 4, 'preco': 2, 'quantidade': 3, 'stock_minimo': 3}
+_ESCALAS = {'custo': 4, 'preco': 2, 'quantidade': 3, 'stock_minimo': 3, 'quantidade_contada': 3, 'stock_esperado': 3}
 _MOTIVOS = {'compra', 'venda', 'producao', 'perda', 'contagem', 'outro'}
 _SKU_RESERVADO = re.compile(r'^SPZ-(\d{6,})$')
 
@@ -57,6 +57,17 @@ class IntegridadeInventario(ErroInventario):
 
 class MovimentoImutavel(ErroInventario):
     """Movimentos históricos só podem ser corrigidos por compensação."""
+
+
+class StockAlterado(ErroInventario):
+    """O stock mudou face ao valor esperado na pré-visualização."""
+
+
+@dataclass(frozen=True)
+class ResultadoCorrecao:
+    stock_anterior: Decimal
+    quantidade_contada: Decimal
+    movimento: 'MovimentoDTO | None'
 
 
 @dataclass(frozen=True)
@@ -109,6 +120,25 @@ class MovimentoDTO:
     nota: str | None
     data_movimento: datetime
     data_criacao: datetime
+
+
+@dataclass(slots=True)
+class HistoricoGlobalDTO:
+    id: int
+    data_movimento: datetime
+    tipo: str                    # 'entrada' | 'saida' | 'ajuste'
+    sentido: str | None          # 'aumentar' | 'diminuir' | None
+    quantidade: Decimal
+    motivo: str                  # 'compra' | 'venda' | 'producao' | 'perda' | 'contagem' | 'outro'
+    nota: str | None
+    # Contexto do produto/variante
+    produto_id: int
+    produto_nome: str
+    variante_id: int
+    variante_sku: str
+    variante_tamanho: str | None
+    variante_cor: str | None
+    unidade: str
 
 
 @dataclass(frozen=True)
@@ -249,6 +279,30 @@ def _dto_movimento(modelo):
                         modelo.tipo, modelo.sentido, modelo.quantidade,
                         modelo.motivo, modelo.nota, modelo.data_movimento,
                         modelo.data_criacao)
+
+
+def _to_historico_global_dto(row) -> HistoricoGlobalDTO:
+    """
+    Constrói DTO a partir do tuplo (InventarioMovimento, InventarioVariante, InventarioProduto)
+    devolvido pelo SELECT explícito de ``listar_movimentos_global``.
+    """
+    mov, var, prod = row  # tuplo do SELECT explícito
+    return HistoricoGlobalDTO(
+        id=mov.id,
+        data_movimento=mov.data_movimento,
+        tipo=mov.tipo,
+        sentido=mov.sentido,
+        quantidade=mov.quantidade,
+        motivo=mov.motivo,
+        nota=mov.nota,
+        produto_id=prod.id,
+        produto_nome=prod.nome,
+        variante_id=var.id,
+        variante_sku=var.sku,
+        variante_tamanho=var.tamanho,
+        variante_cor=var.cor,
+        unidade=var.unidade,
+    )
 
 
 def _categoria(sessao, user_id, categoria_id):
@@ -609,6 +663,33 @@ def listar_variantes(user_id, produto_id=None, *, incluir_arquivadas=True):
     return _ler(consulta)
 
 
+def listar_variantes_para_filtro(user_id):
+    """
+    Retorna todas as variantes activas e não arquivadas do utilizador,
+    para popular o select de filtro no histórico global.
+    Inclui info do produto para agrupamento/ordenação no template.
+    """
+    user_id = _id_utilizador(user_id)
+
+    def consulta(sessao):
+        return sessao.scalars(select(InventarioVariante).join(
+            InventarioProduto,
+            (InventarioProduto.id == InventarioVariante.produto_id) &
+            (InventarioProduto.user_id == InventarioVariante.user_id),
+        ).where(
+            InventarioVariante.user_id == user_id,
+            InventarioVariante.ativo.is_(True),
+            InventarioVariante.arquivada.is_(False),
+            InventarioProduto.ativo.is_(True),
+            InventarioProduto.arquivado.is_(False),
+        ).order_by(
+            InventarioProduto.nome,
+            InventarioVariante.sku,
+        )).all()
+
+    return _ler(consulta)
+
+
 def editar_variante(user_id, variante_id, **campos):
     user_id = _id_utilizador(user_id)
     permitidos = {'sku', 'tamanho', 'cor', 'custo', 'preco', 'stock_minimo', 'unidade'}
@@ -872,6 +953,133 @@ def listar_movimentos(user_id, variante_id, *, tipo=None, motivo=None,
     return _ler(consulta)
 
 
+def listar_movimentos_global(user_id, *, termo=None, produto_id=None, variante_id=None,
+                             tipo=None, motivo=None, data_de=None, data_ate=None,
+                             pagina=1, por_pagina=25):
+    """
+    Lista todos os movimentos do utilizador com JOIN a variantes e produtos.
+    Seleciona explicitamente os 3 modelos para construção do DTO.
+    O filtro `data_ate` usa limite superior exclusivo (acrescenta 1 minuto)
+    para incluir todos os segundos do minuto selecionado no `datetime-local`.
+    Retorna dict: {itens: list[HistoricoGlobalDTO], total, pagina, por_pagina, total_paginas}
+    """
+    user_id = _id_utilizador(user_id)
+
+    # Validação de paginação (reutilizar lógica existente)
+    try:
+        pagina = int(pagina)
+    except (TypeError, ValueError):
+        raise ValidacaoInventario('Página inválida.')
+    if pagina < 1:
+        raise ValidacaoInventario('A página deve ser superior a zero.')
+
+    try:
+        por_pagina = int(por_pagina)
+    except (TypeError, ValueError):
+        raise ValidacaoInventario('Resultados por página inválidos.')
+    if por_pagina < 1:
+        raise ValidacaoInventario('Resultados por página devem ser superiores a zero.')
+    if por_pagina > 100:
+        por_pagina = 100
+
+    # Validação de filtros controlados
+    if tipo is not None and tipo not in {'entrada', 'saida', 'ajuste'}:
+        raise ValidacaoInventario('Tipo de movimento inválido.')
+    if motivo is not None and motivo not in _MOTIVOS:
+        raise ValidacaoInventario('Motivo de movimento inválido.')
+
+    # Parsing de datas
+    if data_de is not None:
+        if isinstance(data_de, str):
+            try:
+                data_de = datetime.fromisoformat(data_de)
+            except ValueError:
+                raise ValidacaoInventario('Data de início inválida.')
+        elif not isinstance(data_de, datetime):
+            raise ValidacaoInventario('Data de início inválida.')
+    if data_ate is not None:
+        if isinstance(data_ate, str):
+            try:
+                data_ate = datetime.fromisoformat(data_ate)
+            except ValueError:
+                raise ValidacaoInventario('Data de fim inválida.')
+        elif not isinstance(data_ate, datetime):
+            raise ValidacaoInventario('Data de fim inválida.')
+        # Ajuste: limite superior exclusivo — acrescenta 1 minuto
+        # datetime-local tem precisão de minutos; assim incluímos todos os segundos do minuto selecionado
+        data_ate = data_ate + timedelta(minutes=1)
+    if data_de is not None and data_ate is not None and data_de >= data_ate:
+        # data_ate já tem +1min; comparar com >= para detectar intervalo inválido ou vazio
+        raise ValidacaoInventario('A data de início não pode ser posterior ou igual à data de fim.')
+
+    def consulta(sessao):
+        # Base query com SELECT explícito dos 3 modelos + JOINs
+        base = select(
+            InventarioMovimento,
+            InventarioVariante,
+            InventarioProduto
+        ).join(
+            InventarioVariante,
+            (InventarioVariante.id == InventarioMovimento.variante_id) &
+            (InventarioVariante.user_id == InventarioMovimento.user_id)
+        ).join(
+            InventarioProduto,
+            (InventarioProduto.id == InventarioVariante.produto_id) &
+            (InventarioProduto.user_id == InventarioVariante.user_id)
+        ).where(
+            InventarioMovimento.user_id == user_id
+        )
+
+        # Filtros
+        if termo:
+            termo_like = f'%{termo}%'
+            base = base.where(
+                or_(
+                    InventarioProduto.nome.ilike(termo_like),
+                    InventarioVariante.sku.ilike(termo_like),
+                    InventarioVariante.tamanho.ilike(termo_like),
+                    InventarioVariante.cor.ilike(termo_like),
+                )
+            )
+        if produto_id is not None:
+            base = base.where(InventarioVariante.produto_id == produto_id)
+        if variante_id is not None:
+            base = base.where(InventarioMovimento.variante_id == variante_id)
+        if tipo is not None:
+            base = base.where(InventarioMovimento.tipo == tipo)
+        if motivo is not None:
+            base = base.where(InventarioMovimento.motivo == motivo)
+        if data_de is not None:
+            base = base.where(InventarioMovimento.data_movimento >= data_de)
+        if data_ate is not None:
+            # Limite superior EXCLUSIVO: data_movimento < data_ate (já ajustado +1min)
+            base = base.where(InventarioMovimento.data_movimento < data_ate)
+
+        # Total para paginação (count na subquery mantém JOINs e filtros)
+        total = sessao.scalar(select(func.count()).select_from(base.subquery())) or 0
+
+        # Ordenação determinística + paginação
+        stmt = base.order_by(
+            InventarioMovimento.data_movimento.desc(),
+            InventarioMovimento.id.desc(),
+        ).offset((pagina - 1) * por_pagina).limit(por_pagina)
+
+        # Converter para DTO — row é tuplo (mov, var, prod)
+        itens = [_to_historico_global_dto(row) for row in sessao.execute(stmt).all()]
+
+        total_paginas = (total + por_pagina - 1) // por_pagina if total else 0
+
+        return {
+            'itens': itens,
+            'total': total,
+            'pagina': pagina,
+            'por_pagina': por_pagina,
+            'total_paginas': total_paginas,
+        }
+
+    return _ler(consulta)
+
+
 def _listar_por_estado(user_id, *, esgotadas):
     user_id = _id_utilizador(user_id)
 
@@ -972,6 +1180,40 @@ def _valor_efectivo(user_id, variante_id, campo_variante, campo_produto):
         valor = getattr(produto, campo_produto)
         return ValorEfectivo(valor, 'produto' if valor is not None else None)
     return _ler(consulta)
+
+
+def corrigir_stock_para(user_id, variante_id, quantidade_contada, stock_esperado):
+    """Compara stock actual com stock_esperado e grava ajuste na MESMA transação.
+
+    - Se stock_actual != stock_esperado → levanta StockAlterado (sem escrever).
+    - Se quantidade_contada == stock_actual → devolve ResultadoCorrecao sem movimento.
+    - Caso contrário grava ajuste (contagem) via _registar_movimento na mesma sessão.
+    """
+    user_id = _id_utilizador(user_id)
+    quantidade_contada = _decimal(quantidade_contada, 'quantidade_contada', positivo=False)
+    stock_esperado = _decimal(stock_esperado, 'stock_esperado', positivo=False)
+
+    def operacao(sessao):
+        variante = _variante(sessao, user_id, variante_id)
+        produto = _produto(sessao, user_id, variante.produto_id)
+        _validar_produto_activo(produto)
+        if not variante.ativo or variante.arquivada:
+            raise ValidacaoInventario('Este artigo já não está disponível para operações.')
+        _esperar_antes_da_consulta_stock()
+        stock_actual = _stock_variantes(sessao, user_id, [variante_id])[variante_id]
+        if stock_actual != stock_esperado:
+            raise StockAlterado('O stock foi alterado por outra operação. Tente novamente.')
+        if quantidade_contada == stock_actual:
+            return ResultadoCorrecao(stock_actual, quantidade_contada, None)
+        diferenca = quantidade_contada - stock_actual
+        sentido = 'aumentar' if diferenca > 0 else 'diminuir'
+        mov_dto = _registar_movimento(
+            sessao, user_id, variante_id,
+            tipo='ajuste', sentido=sentido,
+            quantidade=abs(diferenca), motivo='contagem', nota=None)
+        return ResultadoCorrecao(stock_actual, quantidade_contada, mov_dto)
+
+    return _escrever(operacao)
 
 
 def editar_movimento(*args, **kwargs):

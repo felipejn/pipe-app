@@ -189,6 +189,31 @@ class VarianteLoteForm(_FormStockMinimoDefault, FlaskForm):
     )
 
 
+class CorrecaoForm(FlaskForm):
+    """Correção de quantidade: 'Quantas unidades contaste?' (aceita zero)."""
+    quantidade = DecimalField(
+        'Quantas unidades contaste?', places=3,
+        validators=[_validar_decimal(casas=3, nao_negativo=True, obrigatorio=True)],
+    )
+
+
+class OperacaoStockForm(FlaskForm):
+    """Quantidade e motivo de uma receção/entrega (Fase 2 do redesign).
+
+    O tipo (entrada/saída) vem da rota — nunca de um campo do formulário —
+    e as escolhas de ``motivo`` são definidas pela rota conforme a operação.
+    """
+
+    quantidade = DecimalField(
+        'Quantidade', places=3,
+        validators=[_validar_decimal(casas=3, positivo=True, obrigatorio=True)],
+    )
+    motivo = SelectField('Motivo', validators=[DataRequired()])
+    nota = TextAreaField(
+        'Nota (opcional)', filters=[_normalizar_texto_vazio], validators=[Optional()]
+    )
+
+
 class MovimentoForm(FlaskForm):
     tipo = SelectField(
         'Tipo', choices=_TIPOS_MOVIMENTO, validators=[DataRequired()]
@@ -219,3 +244,21 @@ class MovimentoForm(FlaskForm):
             return
         if self.tipo.data == 'ajuste' and campo.data not in _SENTIDOS_AJUSTE:
             raise ValidationError('O ajuste exige o sentido aumentar ou diminuir.')
+
+
+class HistoricoFiltrosForm(FlaskForm):
+    """Filtros do histórico global de movimentos (GET, sem CSRF)."""
+    q = StringField('Pesquisa', validators=[Optional(), Length(max=200)])
+    produto_id = IntegerField('Produto', validators=[Optional(), NumberRange(min=1)])
+    variante_id = IntegerField('Variante', validators=[Optional(), NumberRange(min=1)])
+    tipo = SelectField('Tipo', choices=[
+        ('', 'Todos'), ('entrada', 'Entrada'), ('saida', 'Saída'), ('ajuste', 'Ajuste')
+    ], validators=[Optional()])
+    motivo = SelectField('Motivo', choices=[
+        ('', 'Todos'), ('compra', 'Compra'), ('venda', 'Venda'),
+        ('producao', 'Produção'), ('perda', 'Perda'), ('contagem', 'Contagem'), ('outro', 'Outro')
+    ], validators=[Optional()])
+    data_de = StringField('Data de início', validators=[Optional()])  # ISO format (YYYY-MM-DDTHH:MM)
+    data_ate = StringField('Data de fim', validators=[Optional()])    # ISO format (YYYY-MM-DDTHH:MM)
+    pagina = IntegerField('Página', default=1, validators=[NumberRange(min=1)])
+    por_pagina = IntegerField('Por página', default=25, validators=[NumberRange(min=1, max=100)])
