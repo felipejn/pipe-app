@@ -6,6 +6,8 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 ---
 
+> **Correcção:** a migration `99dac0140595` da fundação do Inventário já está aplicada em produção e é a revisão actual. As referências abaixo a “continua por aplicar em produção” descrevem o estado à data de cada versão e estão supersedidas por esta nota.
+
 ## Desenvolvimento do módulo Inventário — 2026-12-08
 
 **Fundação de dados**
@@ -37,6 +39,33 @@ Concluída a Etapa 6 do módulo Inventário: gestão de movimentos de stock.
 - Não há alteração de esquema nem migração nova para a Etapa 6. A migration `99dac0140595` da fundação do Inventário continua por aplicar em produção.
 - PythonAnywhere: `git pull` + Reload da aplicação web.
 - Home server: `git pull` + `docker compose up -d --build pipe`.
+
+---
+
+## [v1.8.63] — 2026-12-14 (não publicado — implementação local na branch `feature/fase-4-1-historico-global`)
+Concluída a Fase 4.1 do módulo Inventário: página de histórico global de movimentos.
+
+**Adicionado**
+- `HistoricoGlobalDTO` em `app/inventario/services.py` — DTO próprio (separado de `MovimentoDTO`, intacto) com id, data/hora, tipo, sentido, quantidade, motivo, nota e contexto do produto/variante (id, nome, SKU, tamanho, cor, unidade).
+- `listar_movimentos_global()` em `app/inventario/services.py` — SELECT explícito de `InventarioMovimento`, `InventarioVariante` e `InventarioProduto` com JOINs, filtros por termo, produto, variante, tipo, motivo e intervalo de datas (`data_de` inclusivo, `data_ate` com limite superior exclusivo, +1 minuto para cobrir todo o minuto do `datetime-local`), paginação (máx. 100 registos/página), ordenação determinística (data descendente, depois ID descendente) e contagem total respeitando os filtros.
+- `_to_historico_global_dto()` — constrói o DTO a partir do tuplo `(movimento, variante, produto)`.
+- `listar_variantes_para_filtro()` em `app/inventario/services.py` — variantes activas e não arquivadas de produtos activos, ordenadas por produto e SKU, para o select de filtro.
+- `HistoricoFiltrosForm` em `app/inventario/forms.py` — 9 campos (pesquisa, produto, variante, tipo, motivo, data de início, data de fim, página, por página) com validação de parâmetros.
+- Rota `GET /inventario/historico` em `app/inventario/routes.py` — protegida por `@login_required` e pelo `before_request` do módulo inventário; integra o formulário, o serviço e os selects de filtro; trata parâmetros inválidos com flash de erro.
+- Template `app/templates/inventario/historico.html` (novo) — pesquisa, filtros avançados colapsáveis, tabela de resultados, paginação preservando todos os filtros e estados vazios ("Sem movimentos" / "Sem resultados").
+- `render_movimento_global_linha()` em `app/templates/inventario/_componentes.html` — macro de linha da tabela com data/hora, produto (liga ao histórico individual da variante), variante (SKU + tamanho/cor), tipo, sentido, quantidade formatada, motivo e nota.
+- «Histórico» adicionado à navegação diária (`app/templates/inventario/_navegacao.html`) entre «Stock» e «Produtos», destacado quando activo.
+- Testes em `tests/test_inventario_historico_global.py` (novo): 20 testes cobrindo autenticação, permissões, filtros, datas, paginação, ordenação, isolamento entre utilizadores, parâmetros inválidos, destaque da navegação, construção do DTO, contagem com filtros, isolamento de variante alheia, preservação de filtros na paginação e limite superior exclusivo de `data_ate`.
+
+**Validação**
+- 20 testes novos aprovados.
+- Suite do Inventário: 415 passed, 0 failed (395 da base + 20 novos), sem regressões.
+- `python3 -m py_compile` e `git diff --check` sem erros.
+
+**Notas de deploy**
+- Não há alteração de esquema nem migração nova para a Fase 4.1. A migration `99dac0140595` da fundação do Inventário **já está aplicada em produção no home server** e é a revisão actual.
+- Implementação local na branch `feature/fase-4-1-historico-global`; sem commit, push, deploy nem migração executados até autorização explícita.
+- Fase 4.2 ainda por planear.
 
 ---
 

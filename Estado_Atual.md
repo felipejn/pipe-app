@@ -1,4 +1,34 @@
-# PIPE — Estado Actual do Projecto — v1.8.61
+# PIPE — Estado Actual do Projecto — v1.8.63
+
+> **Correcção (redesign do Inventário, Fase 1):** a migration `99dac0140595` da fundação do Inventário **já está aplicada em produção e é a revisão actual**. Todas as menções abaixo e em relatórios anteriores a “continua por aplicar em produção” estão supersedidas por esta nota; as entradas históricas mantêm-se como registo do que era verdade à data.
+
+---
+
+## Módulo Inventário — Fase 4.1: Histórico Global de movimentos (2026-12-14)
+
+**Concluído (implementação local, não publicado)**
+- Fase 4.1 do módulo Inventário: página `/inventario/historico` que apresenta todos os movimentos de stock do utilizador autenticado, independentemente do produto ou variante, com pesquisa, filtros, ordenação e paginação.
+- `HistoricoGlobalDTO` em `app/inventario/services.py` — DTO próprio (separado de `MovimentoDTO`, intacto) com id, data/hora, tipo, sentido, quantidade, motivo, nota e contexto do produto/variante (id, nome, SKU, tamanho, cor, unidade).
+- `listar_movimentos_global()` em `app/inventario/services.py` — SELECT explícito de `InventarioMovimento`, `InventarioVariante` e `InventarioProduto` com JOINs, filtros por termo, produto, variante, tipo, motivo e intervalo de datas (`data_de` inclusivo, `data_ate` com limite superior exclusivo, +1 minuto para cobrir todo o minuto do `datetime-local`), paginação (máx. 100 registos/página), ordenação determinística (data descendente, depois ID descendente) e contagem total respeitando os filtros.
+- `_to_historico_global_dto()` — constrói o DTO a partir do tuplo `(movimento, variante, produto)`.
+- `listar_variantes_para_filtro()` em `app/inventario/services.py` — variantes activas e não arquivadas de produtos activos, ordenadas por produto e SKU, para o select de filtro.
+- `HistoricoFiltrosForm` em `app/inventario/forms.py` — 9 campos (pesquisa, produto, variante, tipo, motivo, data de início, data de fim, página, por página) com validação de parâmetros.
+- Rota `GET /inventario/historico` em `app/inventario/routes.py` — protegida por `@login_required` e pelo `before_request` do módulo inventário; integra o formulário, o serviço e os selects de filtro; trata parâmetros inválidos com flash de erro.
+- Template `app/templates/inventario/historico.html` (novo) — pesquisa, filtros avançados colapsáveis, tabela de resultados, paginação preservando todos os filtros e estados vazios ("Sem movimentos" / "Sem resultados").
+- `render_movimento_global_linha()` em `app/templates/inventario/_componentes.html` — macro de linha da tabela com data/hora, produto (liga ao histórico individual da variante), variante (SKU + tamanho/cor), tipo, sentido, quantidade formatada, motivo e nota.
+- «Histórico» adicionado à navegação diária (`app/templates/inventario/_navegacao.html`) entre «Stock» e «Produtos», destacado quando activo.
+- Testes em `tests/test_inventario_historico_global.py` (novo): 20 testes cobrindo autenticação, permissões, filtros, datas, paginação, ordenação, isolamento entre utilizadores, parâmetros inválidos, destaque da navegação, construção do DTO, contagem com filtros, isolamento de variante alheia, preservação de filtros na paginação e limite superior exclusivo de `data_ate`.
+
+**Testes**
+- 20 testes novos aprovados.
+- Suite do Inventário: **415 passed, 0 failed** (395 da base + 20 novos), sem regressões.
+
+**Estado de publicação**
+- Implementação local na branch `feature/fase-4-1-historico-global`; sem commit, push, deploy nem migração executados até autorização explícita.
+- Não há alteração de esquema nem migração nova para a Fase 4.1. A migration `99dac0140595` da fundação do Inventário **já está aplicada em produção no home server** e é a revisão actual.
+- Fase 4.2 ainda por planear.
+
+---
 
 ## Módulo Inventário — gestão de movimentos de stock (2026-12-13)
 
@@ -922,9 +952,36 @@ Padrões: AJAX via `'X-CSRFToken': '{{ csrf_token() }}'` + `request.get_json()`;
 
 ---
 
+## Arquitectura de produção (estado actual)
+
+- **Home server (Ubuntu Server)** — ambiente de produção executado via Docker Compose (`docker-compose.yml`, `Dockerfile`): serviços `pipe` (web) e `pipe-worker` (worker), build independente por serviço. Acesso remoto via Tailscale. Base de dados SQLite em `instance/pipe.db` (aplicação funcional) e `instance/tasks.db` (núcleo do Task Scheduler). Worker `pipe-worker` em execução com o scheduler APScheduler e as tarefas agendadas (resumo diário, tarefas, calendário, combustíveis).
+- **PythonAnywhere** — mantido apenas como histórico da migração anterior. Não é mais o ambiente de produção activo. A baseline `3b14f5bd26a5` e a migration `c420a200f2f2` (Meteorologia) foram aplicadas nesse ambiente; o estado actual de produção reflete-se no home server via Docker.
+- **Base de dados** — SQLite (`instance/pipe.db` para a aplicação funcional; `instance/tasks.db` para o núcleo do Task Scheduler). Sem alteração de esquema pendente da Fase 4.1; a migration `99dac0140595` da fundação do Inventário é a revisão actual.
+- **Backups** — `scripts/backup_bd.py` copia `instance/pipe.db` para `instance/backups/` (mantém as últimas 10); job `backup_tasks_db` (categoria `sistema`, diário às 03:30 em `Europe/Lisbon`) com retenção GFS própria (7 diários, 4 semanais, 6 meses) para `tasks.db`, isolada da retenção de `pipe.db`. No Docker Compose, o volume `/opt/pipe/backups:/app/backups` mapeia o diretório de backups para o host (caminho real no Ubuntu: `/opt/pipe/backups/tasks` para o subdiretório `tasks` do job).
+- **Segurança de rede** — Tailscale para acesso ao home server; CORS do cofre restringido à extensão Chrome; cookies `SameSite=None`/`Secure` em produção.
+
+---
+
+### Migrations (Flask-Migrate)
+
+A baseline `3b14f5bd26a5` cobre todas as tabelas e colunas actuais (incluindo `evento`); **exceto a migração pendente `c420a200f2f2` (Meteorologia)**. Novas alterações de esquema seguem o procedimento descrito em «Procedimento de deploy no PythonAnywhere» (histórico).
+- **Migração pendente — Meteorologia (`c420a200f2f2_adiciona_meteorologia_localizacao.py`):** aplica a tabela `meteorologia_localizacao` (Etapa A: uma localização por utilizador) antes de usar o módulo; executar `flask db upgrade`, depois confirmar `flask db current` (deve indicar `c420a200f2f2 (head)`) e `flask db check` (limpo).
+
+---
+
+### Estado do worker e tarefas agendadas
+
+- **Worker `pipe-worker`** — serviço Docker no home server, com o scheduler APScheduler (fuso `Europe/Lisbon`), bloqueado por defeito (`PIPE_TASKS_ARMADO=0`). Apenas tarefas da categoria `sistema` (como `backup_tasks_db`) executam quando desarmado; categorias `negocio` e `notificacoes` permanecem bloqueadas.
+- **Tarefas agendadas** — geridas pelo núcleo do Task Scheduler (`app/tasks/`): registry, `task_config`, `task_pedido`, `task_heartbeat` em `tasks.db`. Os jobs concretos (Euromilhões, Combustíveis, Resumo Diário, Tarefas, Calendário) estão registados no scheduler; o corte controlado de `scripts/pipe_tasks.py` para o worker está planeado para a Etapa 3 do Task Scheduler (não iniciado).
+- **PythonAnywhere** — a scheduled task `scripts/pipe_tasks.py` às 07:00 é apenas registro histórico da migração; não está activa no ambiente actual.
+
+---
+
 ## Próximos passos
 
-1. **Extensão Chrome do Cofre:** concluir o teste ponta a ponta em produção — iniciar sessão no PIPE, desbloquear o Cofre, preencher credenciais num site, confirmar CORS e que a chave do Cofre não aparece nos cookies; validar também a expiração da captura pendente após 15 minutos.
+## Próximos passos
+
+1. **Extensão Chrome do Cofre:** concluir o teste ponta a ponta — iniciar sessão no PIPE, desbloquear o Cofre, preencher credenciais num site, confirmar CORS e que a chave do Cofre não aparece nos cookies; validar também a expiração da captura pendente após 15 minutos.
 2. Futuras alterações de schema seguem Flask-Migrate; nunca editar a baseline `3b14f5bd26a5`.
 3. Manter `CHANGELOG.md` actualizado com cada versão.
 4. **Task Scheduler — Etapa 2** (scheduler/worker e API de administração), a iniciar só após aprovação; a Etapa 3 migra os jobs e faz o corte controlado de `scripts/pipe_tasks.py` para o worker, sem sobreposição de execuções que notificam.
@@ -943,7 +1000,7 @@ Padrões: AJAX via `'X-CSRFToken': '{{ csrf_token() }}'` + `request.get_json()`;
 
 ## Contexto técnico
 
-- Deploy em PythonAnywhere (plano free) por trás do nginx; base de dados SQLite em `instance/pipe.db`
+- Produção em home server (Ubuntu Server) via Docker Compose (serviços `pipe` e `pipe-worker`); PythonAnywhere mantido apenas como histórico da migração anterior. Base de dados SQLite em `instance/pipe.db` e `instance/tasks.db`.
 - Modelo app factory: `create_app(config_name)` com ambiente `testing` para testes (SQLite em memória)
 - Frontend vanilla JS inline nos templates; sem ficheiros JS externos por módulo
 - PWA: `manifest.json` + `sw.js` (service worker, cache `pipe-v3`)
