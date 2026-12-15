@@ -418,6 +418,8 @@ def test_arquivamento_eliminacao_e_reactivacao(contexto):
     arquivado = services.eliminar_produto(uid, p.id)
     assert arquivado == services.ResultadoEliminacao(False, True, p.id)
     with app.app_context():
+        # A variante já estava arquivada por eliminar_variante; o produto
+        # não altera o estado das variantes.
         assert not db.session.get(InventarioVariante, v1.id).ativo
     services.reactivar_produto(uid, p.id)
     with app.app_context():

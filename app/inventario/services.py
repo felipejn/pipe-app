@@ -134,6 +134,7 @@ class HistoricoGlobalDTO:
     # Contexto do produto/variante
     produto_id: int
     produto_nome: str
+    produto_arquivado: bool
     variante_id: int
     variante_sku: str
     variante_tamanho: str | None
@@ -297,6 +298,7 @@ def _to_historico_global_dto(row) -> HistoricoGlobalDTO:
         nota=mov.nota,
         produto_id=prod.id,
         produto_nome=prod.nome,
+        produto_arquivado=bool(prod.arquivado),
         variante_id=var.id,
         variante_sku=var.sku,
         variante_tamanho=var.tamanho,
@@ -497,17 +499,28 @@ def pesquisar_produtos(user_id, *, termo=None, categoria_id=None, estado='todos'
 
 
 def _arquivar_produto(sessao, item):
+    # O estado do produto governa: as variantes mantêm o estado que tinham.
     item.ativo = False
     item.arquivado = True
-    variantes = sessao.scalars(select(InventarioVariante).where(
-        InventarioVariante.user_id == item.user_id,
-        InventarioVariante.produto_id == item.id,
-        InventarioVariante.ativo.is_(True))).all()
-    for variante in variantes:
-        variante.ativo = False
-        variante.arquivada = True
     sessao.flush()
     return _dto_produto(item)
+
+
+def tem_movimentos_produto(user_id, produto_id):
+    """Indica se alguma variante do produto tem movimentos registados."""
+    user_id = _id_utilizador(user_id)
+
+    def consulta(sessao):
+        _produto(sessao, user_id, produto_id)
+        return sessao.scalar(select(InventarioMovimento.id).join(
+            InventarioVariante,
+            (InventarioVariante.id == InventarioMovimento.variante_id) &
+            (InventarioVariante.user_id == InventarioMovimento.user_id),
+        ).where(
+            InventarioMovimento.user_id == user_id,
+            InventarioVariante.produto_id == produto_id,
+        ).limit(1)) is not None
+    return _ler(consulta)
 
 
 def arquivar_produto(user_id, produto_id):
