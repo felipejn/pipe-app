@@ -39,6 +39,10 @@
         <a href="{{ url_for('inventario.movimentos_historico', variante_id=mov.variante_id) }}">
             {{ mov.produto_nome }}
         </a>
+        {% if mov.produto_arquivado %}
+        <span class="inventario-estado-produto arquivado"
+              aria-label="Estado do produto: arquivado">Arquivado</span>
+        {% endif %}
     </td>
     <td>
         {{ mov.variante_sku }}

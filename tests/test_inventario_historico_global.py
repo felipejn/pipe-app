@@ -593,3 +593,34 @@ def test_data_ate_limite_superior_exclusivo(app, client):
     # Sem data_ate → inclui ambos
     total_sem_limite = _total_com_filtros(app, uid)
     assert total_sem_limite == 2
+
+
+def test_movimentos_de_produto_arquivado_continuam_visiveis_com_badge(app, client):
+    uid = _criar_utilizador(app, 'hist_arquivado')
+    produto_id, variante_id = _setup_produto_variante(
+        app, uid, nome_produto='Produto arquivado', sku='ARQ-1')
+    with app.app_context():
+        services.registar_entrada(uid, variante_id, Decimal('1'), motivo='compra')
+        services.arquivar_produto(uid, produto_id)
+    _autenticar(client, uid)
+
+    resposta = client.get('/inventario/historico')
+
+    assert resposta.status_code == 200
+    html = resposta.get_data(as_text=True)
+    assert 'Produto arquivado' in html
+    assert 'inventario-estado-produto arquivado' in html
+    assert '>Arquivado</span>' in html
+
+
+def test_filtros_do_historico_nao_oferecem_produto_arquivado(app, client):
+    uid = _criar_utilizador(app, 'hist_filtros_arquivado')
+    produto_id, _ = _setup_produto_variante(
+        app, uid, nome_produto='Produto filtro', sku='FIL-1')
+    with app.app_context():
+        services.arquivar_produto(uid, produto_id)
+    _autenticar(client, uid)
+
+    html = client.get('/inventario/historico').get_data(as_text=True)
+
+    assert 'Produto filtro' not in html
