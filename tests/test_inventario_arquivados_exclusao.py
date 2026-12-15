@@ -185,3 +185,19 @@ def test_variantes_de_produto_arquivado_ficam_sem_acoes_de_gestao(app, client):
     assert '>Arquivar</button>' not in html
     assert '>Reactivar</button>' not in html
     assert 'Reactiva o produto para gerir as variantes.' in html
+
+
+def test_historico_por_variante_de_produto_arquivado_continua_acessivel(app, client):
+    uid = _utilizador(app, 'hist_variante_arquivada')
+    produto, variante = _produto_com_variante(
+        uid, 'Produto arquivado', 'ARQ-HIST', stock='2')
+    services.arquivar_produto(uid, produto.id)
+    _autenticar(client, uid)
+
+    html = client.get(
+        f'/inventario/variantes/{variante.id}/movimentos/historico'
+    ).get_data(as_text=True)
+
+    assert 'Produto arquivado' in html
+    assert 'ARQ-HIST' in html
+    assert 'Entrada' in html or 'entrada' in html
