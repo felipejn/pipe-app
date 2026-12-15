@@ -773,6 +773,8 @@ def eliminar_variante(user_id, variante_id):
 
     def operacao(sessao):
         item = _variante(sessao, user_id, variante_id)
+        produto = _produto(sessao, user_id, item.produto_id)
+        _validar_produto_activo(produto)
         tem_historico = sessao.scalar(select(InventarioMovimento.id).where(
             InventarioMovimento.user_id == user_id,
             InventarioMovimento.variante_id == variante_id).limit(1)) is not None

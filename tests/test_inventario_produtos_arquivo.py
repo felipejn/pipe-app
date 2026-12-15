@@ -75,6 +75,12 @@ def test_tem_movimentos_produto(contexto):
     assert services.tem_movimentos_produto(uid, produto.id) is False
     services.registar_entrada(uid, variante.id, Decimal('1'), motivo='compra')
     assert services.tem_movimentos_produto(uid, produto.id) is True
+
+    # Movimento numa variante arquivada também conta.
+    outra = services.criar_variante(uid, produto.id, sku=None, tamanho='M')
+    services.registar_entrada(uid, outra.id, Decimal('2'), motivo='compra')
+    services.eliminar_variante(uid, outra.id)
+    assert services.tem_movimentos_produto(uid, produto.id) is True
     with pytest.raises(services.NaoEncontrado):
         services.tem_movimentos_produto(outro_uid, produto.id)
 
@@ -106,3 +112,30 @@ def test_movimentos_e_correcoes_bloqueados_para_produto_arquivado(contexto):
     with pytest.raises(services.ValidacaoInventario):
         services.corrigir_stock_para(
             uid, variante.id, Decimal('5'), Decimal('1'))
+
+
+def test_arquivar_produto_com_stock_preserva_stock_e_variantes(contexto):
+    app, uid, _ = contexto
+    produto = _produto(uid)
+    variante = services.criar_variante(uid, produto.id, sku=None)
+    services.registar_entrada(uid, variante.id, Decimal('7.5'), motivo='compra')
+
+    services.arquivar_produto(uid, produto.id)
+
+    with app.app_context():
+        guardada = db.session.get(InventarioVariante, variante.id)
+        assert guardada.ativo is True and guardada.arquivada is False
+    assert services.obter_stock_produto(uid, produto.id) == Decimal('7.5')
+
+
+def test_eliminar_variante_de_produto_arquivado_e_recusado(contexto):
+    app, uid, _ = contexto
+    produto = _produto(uid)
+    variante = services.criar_variante(uid, produto.id, sku=None)
+    services.arquivar_produto(uid, produto.id)
+
+    with pytest.raises(services.ValidacaoInventario):
+        services.eliminar_variante(uid, variante.id)
+    with app.app_context():
+        guardada = db.session.get(InventarioVariante, variante.id)
+        assert guardada is not None and guardada.arquivada is False

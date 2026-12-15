@@ -960,16 +960,16 @@ def test_reactivar_bloqueado_se_produto_arquivado(app, client):
     produto_id = services.criar_produto(user_id, nome='Produto').id
     _, variante_id = _criar_produto_e_variante(app, user_id, produto_id=produto_id)
     _criar_movimento(app, user_id, variante_id)  # com movimentos → arquiva, não elimina
-    # arquivar o produto
+    # primeiro arquivar a variante (com movimentos → fica arquivada), ainda com produto activo
+    services.eliminar_variante(user_id, variante_id)
+    # só depois arquivar o produto
     with app.app_context():
         produto = db.session.get(InventarioProduto, produto_id)
         produto.arquivado = True
         produto.ativo = False
         db.session.commit()
-    _autenticar(client, user_id)
 
-    # primeiro arquivar a variante (com movimentos → fica arquivada)
-    services.eliminar_variante(user_id, variante_id)
+    _autenticar(client, user_id)
 
     resposta = client.post(
         f'/inventario/variantes/{variante_id}/reactivar', follow_redirects=True,
@@ -980,7 +980,6 @@ def test_reactivar_bloqueado_se_produto_arquivado(app, client):
     assert 'Só é possível reactivar variantes de um produto activo.' in html
     variantes = services.listar_variantes(user_id, produto_id=produto_id, incluir_arquivadas=True)
     assert variantes[0].arquivada is True
-
 
 def test_listagem_apresenta_acoes_arquivar_reactivar(app, client):
     user_id = _criar_utilizador(app, 'listagem_acoes', True)

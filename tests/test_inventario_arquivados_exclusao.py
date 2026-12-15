@@ -117,16 +117,20 @@ def test_inicio_nao_conta_arquivados_e_bate_certo_com_o_stock(app, client):
     assert 'Produto fantasma' not in stock_baixo
 
 
-@pytest.mark.parametrize('rota', [
-    '/inventario/variantes/{variante_id}/movimentos',
-    '/inventario/receber/{variante_id}',
-    '/inventario/entregar/{variante_id}',
-    '/inventario/corrigir/{variante_id}',
+@pytest.mark.parametrize('rota, mensagem', [
+    ('/inventario/variantes/{variante_id}/movimentos',
+     'Não é possível registar movimentos'),
+    ('/inventario/receber/{variante_id}',
+     'já não está disponível para operações'),
+    ('/inventario/entregar/{variante_id}',
+     'já não está disponível para operações'),
+    ('/inventario/corrigir/{variante_id}',
+     'já não está disponível para operações'),
 ])
-def test_operacoes_bloqueadas_para_produto_arquivado(app, client, rota):
+def test_operacoes_bloqueadas_para_produto_arquivado(app, client, rota, mensagem):
     uid = _utilizador(app, 'bloqueio_' + rota.split('/')[2])
     produto, variante = _produto_com_variante(
-        uid, 'Produto arquivado', 'ARQ-1', stock='2')
+        uid, 'Produto fantasma', 'ARQ-1', stock='2')
     services.arquivar_produto(uid, produto.id)
     _autenticar(client, uid)
 
@@ -135,8 +139,7 @@ def test_operacoes_bloqueadas_para_produto_arquivado(app, client, rota):
 
     assert resposta.status_code == 200
     html = resposta.get_data(as_text=True)
-    assert ('arquivado' in html.lower()
-            or 'já não está disponível' in html.lower())
+    assert mensagem in html
     with app.app_context():
         total = db.session.query(InventarioMovimento).filter_by(
             user_id=uid).count()
@@ -201,3 +204,22 @@ def test_historico_por_variante_de_produto_arquivado_continua_acessivel(app, cli
     assert 'Produto arquivado' in html
     assert 'ARQ-HIST' in html
     assert 'Entrada' in html or 'entrada' in html
+
+
+def test_arquivar_variante_de_produto_arquivado_e_recusado(app, client):
+    uid = _utilizador(app, 'post_variante_arquivado')
+    produto, variante = _produto_com_variante(
+        uid, 'Produto fantasma', 'ARQ-VAR-POST', stock='2')
+    services.arquivar_produto(uid, produto.id)
+    _autenticar(client, uid)
+
+    resposta = client.post(
+        f'/inventario/variantes/{variante.id}/arquivar', follow_redirects=True)
+
+    assert resposta.status_code == 200
+    assert 'O produto tem de estar activo' in resposta.get_data(as_text=True)
+    with app.app_context():
+        guardada = db.session.get(
+            __import__('app.inventario.models', fromlist=['InventarioVariante'])
+            .InventarioVariante, variante.id)
+        assert guardada is not None and guardada.arquivada is False

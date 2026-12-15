@@ -39,22 +39,20 @@
         <p class="inventario-dica-campo">
             As variantes mantêm o estado que tinham quando o produto foi arquivado.
         </p>
-        {% else %}
-        <p class="inv-confirmar-linha">
-            Vamos eliminar <strong>{{ produto.nome }}</strong> de forma
-            <strong>permanente</strong>. Esta ação não pode ser anulada.
-        </p>
-        {% if tem_movimentos %}
+        {% elif tem_movimentos %}
         <p class="inv-confirmar-stock">
             Este produto tem movimentos registados e não pode ser eliminado.
             Podes arquivá-lo para o retirar do dia a dia e preservar o histórico.
         </p>
         {% else %}
+        <p class="inv-confirmar-linha">
+            Vamos eliminar <strong>{{ produto.nome }}</strong> de forma
+            <strong>permanente</strong>. Esta ação não pode ser anulada.
+        </p>
         <p class="inventario-dica-campo">
             O produto e as suas variantes serão eliminados. Não há movimentos
             registados que precisem de ser preservados.
         </p>
-        {% endif %}
         {% endif %}
     </section>
 
@@ -67,7 +65,7 @@
     <form method="post" action="{% if acao == 'arquivar' %}{{ url_for('inventario.produto_arquivar', produto_id=produto.id) }}{% elif acao == 'reactivar' %}{{ url_for('inventario.produto_reactivar', produto_id=produto.id) }}{% else %}{{ url_for('inventario.produto_eliminar', produto_id=produto.id) }}{% endif %}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="secao-acoes inventario-formulario-acoes">
-            <button class="btn-primario{% if acao == 'eliminar' %} btn-perigo{% endif %}" type="submit">
+            <button class="{% if acao == 'eliminar' %}btn-secundario btn-perigo{% else %}btn-primario{% endif %}" type="submit">
                 {% if acao == 'arquivar' %}Arquivar{% elif acao == 'reactivar' %}Reactivar{% else %}Eliminar definitivamente{% endif %}
             </button>
             <a class="btn-secundario" href="{{ url_for('inventario.produto_detalhe', produto_id=produto.id) }}">Voltar atrás</a>

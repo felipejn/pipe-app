@@ -624,3 +624,4 @@ def test_filtros_do_historico_nao_oferecem_produto_arquivado(app, client):
     html = client.get('/inventario/historico').get_data(as_text=True)
 
     assert 'Produto filtro' not in html
+    assert 'FIL-1' not in html

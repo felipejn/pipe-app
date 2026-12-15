@@ -222,3 +222,17 @@ def test_listagem_filtro_arquivados_mostra_badge(app, client):
     assert 'Produto escondido' in html
     assert 'inventario-estado-produto arquivado' in html
     assert '>Arquivado</span>' in html
+
+
+def test_confirmacao_eliminar_com_historico_explica_impossibilidade(app, client):
+    uid = _utilizador(app, 'eliminar_confirmar_historico')
+    produto = _produto(uid, stock='3')
+    _autenticar(client, uid)
+
+    html = client.get(
+        f'/inventario/produtos/{produto.id}/eliminar').get_data(as_text=True)
+
+    assert 'não pode ser eliminado' in html
+    assert 'Arquivar em vez disso' in html
+    assert 'Vamos eliminar' not in html
+    assert 'de forma' not in html
