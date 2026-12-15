@@ -910,6 +910,10 @@ def _preparar_operacao(variante_id, tipo):
         destino = 'inventario.receber' if tipo == 'entrada' else 'inventario.entregar'
         return redirect(url_for(destino))
     stock = services.obter_stock_variante(current_user.id, variante_id)
+    if tipo == 'saida' and stock <= 0:
+        flash('Este artigo está sem stock. Não é possível entregar. '
+              'Recebe primeiro para repor.', 'erro')
+        return redirect(url_for('inventario.entregar'))
     return variante, produto, stock
 
 

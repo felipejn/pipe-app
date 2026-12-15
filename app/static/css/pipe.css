@@ -2738,6 +2738,8 @@ input[type="date"] {
 .inv-resultado:hover, .inv-resultado:focus-visible { border-color: var(--cor-primaria); color: var(--cor-texto); outline: none; }
 .inv-resultado-rotulo { font-weight: 600; overflow-wrap: anywhere; }
 .inv-resultado-stock { color: var(--cor-texto-suave); }
+.inv-resultado-bloqueado { border-color: var(--cor-erro); background: var(--cor-superficie-2); cursor: not-allowed; }
+.inv-resultado-bloqueado .inv-resultado-stock { color: var(--cor-erro-texto); }
 .inv-stock-atual { font-size: 1.05rem; margin-top: 0.4rem; }
 .inv-qtd { display: flex; gap: 0.5rem; align-items: stretch; }
 .inv-qtd-btn { min-width: 52px; min-height: 52px; font-size: 1.3rem; padding: 0; }
@@ -2764,7 +2766,6 @@ input[type="date"] {
 .inv-stock-lista { list-style: none; display: grid; gap: 0.5rem; margin: 0; padding: 0; }
 .inv-stock-item { display: grid; grid-template-columns: 1fr auto auto; gap: 0.75rem; align-items: center; min-height: 56px; padding: 0.75rem 1rem; background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--raio); }
 .inv-stock-item:hover { border-color: var(--cor-primaria); }
-.inv-stock-item.inv-stock-esgotado { opacity: 0.7; }
 .inv-stock-info { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
 .inv-stock-rotulo { font-weight: 600; overflow-wrap: anywhere; }
 .inv-stock-estado { font-size: 0.88rem; color: var(--cor-texto-suave); }
@@ -2779,11 +2780,6 @@ input[type="date"] {
 @media (min-width: 700px) {
     .inv-nav-grupo { gap: 0.5rem; }
 }
-
-/* Estados de stock nas variantes (compat. existente) */
-.inventario-estado-stock.inventario-estado-esgotado { background: var(--cor-erro); color: var(--cor-erro-texto); }
-.inventario-estado-stock.inventario-estado-stock_baixo { background: var(--cor-aviso-texto); color: #000; }
-.inventario-estado-stock.inventario-estado-normal { background: var(--cor-sucesso); color: var(--cor-sucesso-texto); }
 
 /* Inventário: controlos nativos alinhados com os componentes do tema. */
 .pagina-modulos button.btn-primario,
@@ -2821,7 +2817,7 @@ input[type="date"] {
     opacity: 0.65;
     cursor: not-allowed;
 }
-.inv-stock-item.inv-stock-esgotado { opacity: 1; }
+.inv-stock-item.inv-stock-esgotado { border-color: var(--cor-erro); }
 .inventario-estado-stock.inventario-estado-esgotado {
     background: var(--cor-superficie-2);
     color: var(--cor-erro-texto);

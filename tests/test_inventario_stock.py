@@ -152,15 +152,14 @@ def test_stock_template_mostra_quantidade_estado_e_acoes(app, client):
     # Quantidade visível
     assert b'0' in r.data and b'2' in r.data and b'10' in r.data
     # Estados em palavras
-    assert b'Em falta' in r.data or b'em falta' in r.data.lower()
+    assert b'Sem stock' in r.data
     assert b'Quase a acabar' in r.data or b'quase a acabar' in r.data.lower()
     assert b'Temos' in r.data
     # Acções
     assert b'Receber' in r.data
     assert b'Entregar' in r.data
     assert b'Corrigir' in r.data
-    # Esgotado não tem Entregar
+    # Esgotado não tem ligação de entrega ao formulário
     html = r.data.decode()
-    idx_esgotado = html.index('Esgotado')
-    idx_entregar = html.index('Entregar')
-    assert idx_esgotado < idx_entregar  # Entregar aparece depois, noutro artigo
+    assert f'href="/inventario/entregar/{v_esgotado.id}"' not in html
+    assert f'href="/inventario/entregar/{v_baixo.id}"' in html

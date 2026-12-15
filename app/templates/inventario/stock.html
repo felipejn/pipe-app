@@ -3,7 +3,7 @@
 {% block titulo %}Stock - Inventário{% endblock %}
 
 {% macro estado_texto(estado, unidade, stock_fmt) %}
-    {% if estado == 'esgotados' %}Em falta
+    {% if estado == 'esgotados' %}Sem stock — recebe primeiro
     {% elif estado == 'baixo' %}Quase a acabar ({{ stock_fmt }} {{ unidade }})
     {% elif estado == 'com-stock' %}Temos {{ stock_fmt }} {{ unidade }}
     {% else %}{{ stock_fmt }} {{ unidade }}
@@ -59,6 +59,8 @@
                 <a class="btn-secundario btn-pequeno inv-acao" href="{{ url_for('inventario.receber_opcao', variante_id=item.variante.id) }}">Receber</a>
                 {% if item.estado != 'esgotados' %}
                 <a class="btn-secundario btn-pequeno inv-acao" href="{{ url_for('inventario.entregar_opcao', variante_id=item.variante.id) }}">Entregar</a>
+                {% else %}
+                <button class="btn-secundario btn-pequeno inv-acao" type="button" disabled aria-disabled="true" title="Recebe primeiro para repor o stock">Entregar</button>
                 {% endif %}
                 <a class="btn-secundario btn-pequeno inv-acao" href="{{ url_for('inventario.corrigir_opcao', variante_id=item.variante.id) }}">Corrigir</a>
             </div>

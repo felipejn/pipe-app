@@ -17,8 +17,8 @@
     <section class="inv-aviso" aria-labelledby="titulo-aviso-stock">
         <h2 id="titulo-aviso-stock">Stock</h2>
         <p>
-            {% if total_em_falta %}<strong>{{ total_em_falta }} em falta</strong>{% if total_baixo %} · {% endif %}{% endif %}
-            {% if total_baixo %}<strong>{{ total_baixo }} quase a acabar</strong>{% endif %}
+            {% if total_em_falta %}<a href="{{ url_for('inventario.stock', filtro='esgotados') }}"><strong>{{ total_em_falta }} em falta</strong></a>{% if total_baixo %} · {% endif %}{% endif %}
+            {% if total_baixo %}<a href="{{ url_for('inventario.stock', filtro='baixo') }}"><strong>{{ total_baixo }} quase a acabar</strong></a>{% endif %}
         </p>
         <p><a href="{{ url_for('inventario.produtos') }}">Ver produtos</a></p>
     </section>

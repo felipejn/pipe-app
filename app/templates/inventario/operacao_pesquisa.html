@@ -31,10 +31,21 @@
         <ul class="inv-resultados">
             {% for item in resultados %}
             <li>
+                {% if tipo == 'saida' and item.stock == 0 %}
+                <div class="inv-resultado inv-resultado-bloqueado" role="status">
+                    <span class="inv-resultado-rotulo">{{ item.rotulo }}</span>
+                    <span class="inv-resultado-stock">Sem stock — não é possível entregar</span>
+                </div>
+                {% else %}
                 <a class="inv-resultado" href="{{ url_for('inventario.receber_opcao', variante_id=item.variante.id) if tipo == 'entrada' else url_for('inventario.entregar_opcao', variante_id=item.variante.id) }}">
                     <span class="inv-resultado-rotulo">{{ item.rotulo }}</span>
-                    <span class="inv-resultado-stock">Temos <strong>{{ item.stock_fmt }}</strong>{% if item.variante.unidade != 'un' %} {{ item.variante.unidade }}{% endif %}</span>
+                    <span class="inv-resultado-stock">
+                        {% if item.stock == 0 %}Sem stock
+                        {% else %}Temos <strong>{{ item.stock_fmt }}</strong>{% if item.variante.unidade != 'un' %} {{ item.variante.unidade }}{% endif %}
+                        {% endif %}
+                    </span>
                 </a>
+                {% endif %}
             </li>
             {% endfor %}
         </ul>
