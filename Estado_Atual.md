@@ -22,9 +22,9 @@
 - Novos testes em `tests/test_inventario_produtos_arquivo.py`, `tests/test_inventario_produto_acoes_routes.py`, `tests/test_inventario_arquivados_exclusao.py` e actualizações em `tests/test_inventario_historico_global.py`, `tests/test_inventario_routes.py`, `tests/test_inventario_services.py`, `tests/test_inventario_variantes_form.py`.
 
 **Estado de publicação**
-- Implementação local na branch `feature/inventario-arquivar-produtos` (9 commits); pendente de push para o remoto `origin`.
+- Branch `feature/inventario-arquivar-produtos` publicada no remoto `origin` (com upstream) e implantada no home server.
 - Não há alteração de esquema nem migração.
-- **Home server:** antes de actualizar, preservar a imagem actual com `docker tag pipe:web pipe:web-20261215-pre-deploy`; confirmar o clone/remoto no servidor, actualizar o checkout com `git pull` e reconstruir com `docker compose up -d --build pipe`; confirmar com `docker compose ps` e logs.
+- **Deploy executado (2026-12-15):** imagem `pipe:web-20261215-pre-deploy` etiquetada antes do build; `docker compose up -d --build pipe` executado com sucesso; contentor `pipe` em `Up` na porta `127.0.0.1:8080`; gunicorn 23.0.0 iniciado sem erros; `import app` verificado; `curl http://127.0.0.1:8080/` responde HTTP 302 (redirect para login, comportamento esperado).
 - **Rollback:** repor o commit anterior aprovado no checkout e reapontar a imagem anterior etiquetada (`docker tag pipe:web-20261215-pre-deploy pipe:web`), recriando sem rebuild com `docker compose up -d --no-deps --force-recreate pipe`. Não há migrações a reverter.
 
 ---
