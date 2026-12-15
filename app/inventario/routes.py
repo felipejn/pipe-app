@@ -78,7 +78,7 @@ def produtos():
     estados_recebidos = request.args.getlist('estado')
     if len(estados_recebidos) > 1:
         abort(400)
-    estado = estados_recebidos[0] if estados_recebidos else 'todos'
+    estado = estados_recebidos[0] if estados_recebidos else 'activos'
     if estado not in {'todos', 'activos', 'arquivados'}:
         abort(400)
 
@@ -96,6 +96,12 @@ def produtos():
 
     categorias = services.listar_categorias(current_user.id)
     categorias_por_id = {categoria.id: categoria.nome for categoria in categorias}
+    tem_arquivados = False
+    if (not resultados and not termo and categoria_id is None
+            and estado == 'activos'):
+        tem_arquivados = any(
+            produto.arquivado
+            for produto in services.listar_produtos(current_user.id))
     return render_template(
         'inventario/produtos.html',
         produtos=resultados,
@@ -104,8 +110,9 @@ def produtos():
         termo=termo,
         categoria_id=categoria_id,
         estado=estado,
+        tem_arquivados=tem_arquivados,
         total=len(resultados),
-        filtros_ativos=bool(termo or categoria_id is not None or estado != 'todos'),
+        filtros_ativos=bool(termo or categoria_id is not None or estado != 'activos'),
     )
 
 

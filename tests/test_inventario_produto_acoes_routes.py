@@ -183,3 +183,42 @@ def test_acoes_produto_exigem_csrf(app, client, acao):
     with app.app_context():
         guardado = db.session.get(InventarioProduto, produto.id)
         assert guardado is not None and guardado.arquivado is False
+
+
+def test_listagem_por_defeito_mostra_apenas_produtos_activos(app, client):
+    uid = _utilizador(app, 'lista_por_defeito')
+    services.criar_produto(uid, nome='Produto visivel')
+    arquivado = services.criar_produto(uid, nome='Produto escondido')
+    services.arquivar_produto(uid, arquivado.id)
+    _autenticar(client, uid)
+
+    html = client.get('/inventario/produtos').get_data(as_text=True)
+
+    assert 'Produto visivel' in html
+    assert 'Produto escondido' not in html
+    assert 'value="activos" selected' in html
+
+
+def test_listagem_por_defeito_com_apenas_arquivados_explica_filtro(app, client):
+    uid = _utilizador(app, 'lista_so_arquivados')
+    arquivado = services.criar_produto(uid, nome='Produto escondido')
+    services.arquivar_produto(uid, arquivado.id)
+    _autenticar(client, uid)
+
+    html = client.get('/inventario/produtos').get_data(as_text=True)
+
+    assert 'Ainda não tens produtos activos.' in html
+    assert 'estado=arquivados' in html
+
+
+def test_listagem_filtro_arquivados_mostra_badge(app, client):
+    uid = _utilizador(app, 'lista_arquivados_badge')
+    arquivado = services.criar_produto(uid, nome='Produto escondido')
+    services.arquivar_produto(uid, arquivado.id)
+    _autenticar(client, uid)
+
+    html = client.get('/inventario/produtos?estado=arquivados').get_data(as_text=True)
+
+    assert 'Produto escondido' in html
+    assert 'inventario-estado-produto arquivado' in html
+    assert '>Arquivado</span>' in html

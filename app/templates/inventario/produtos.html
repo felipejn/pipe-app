@@ -63,7 +63,7 @@
                 <h3><a class="inventario-produto-link"
                        href="{{ url_for('inventario.produto_detalhe', produto_id=produto.id, termo=termo, categoria_id=categoria_id or '', estado=estado) }}">{{ produto.nome }}</a></h3>
                 <p>{{ categorias_por_id.get(produto.categoria_id, 'Sem categoria') }}</p>
-                {% if estado == 'todos' and produto.arquivado %}
+                {% if produto.arquivado %}
                 <span class="inventario-estado-produto arquivado"
                       aria-label="Estado do produto: arquivado">Arquivado</span>
                 {% endif %}
@@ -81,6 +81,15 @@
         </div>
     </div>
     {% else %}
+    {% if tem_arquivados %}
+    <div class="cartao-modulo inventario-estado-vazio" role="status">
+        <div class="modulo-info">
+            <h3>Ainda não tens produtos activos.</h3>
+            <p>Os produtos arquivados só aparecem quando escolhes esse filtro.</p>
+            <p><a class="btn-secundario" href="{{ url_for('inventario.produtos', estado='arquivados') }}">Ver arquivados</a></p>
+        </div>
+    </div>
+    {% else %}
     <div class="cartao-modulo inventario-estado-vazio" role="status">
         <div class="modulo-info">
             <h3>Ainda não tens produtos.</h3>
@@ -88,6 +97,7 @@
             <a href="{{ url_for('inventario.categorias') }}">Começar por gerir categorias</a>
         </div>
     </div>
+    {% endif %}
     {% endif %}
     </section>
 </section>

@@ -139,7 +139,7 @@ def test_listagem_produtos_apresenta_nome_categoria_e_filtros(app, client):
     assert b'name="termo"' in resposta.data
     assert b'name="categoria_id"' in resposta.data
     assert b'name="estado"' in resposta.data
-    assert b'value="todos" selected' in resposta.data
+    assert b'value="activos" selected' in resposta.data
     assert b'aria-current="page"' in resposta.data
     assert b'href="/inventario/categorias"' in resposta.data
     assert b'href="/inventario/produtos"' in resposta.data
@@ -234,7 +234,7 @@ def test_parametros_vazios_equivalem_a_ausencia_de_filtros(app, client, monkeypa
 
     assert resposta.status_code == 200
     assert chamadas == [(user_id, {
-        'termo': None, 'categoria_id': None, 'estado': 'todos',
+        'termo': None, 'categoria_id': None, 'estado': 'activos',
     })]
 
 
