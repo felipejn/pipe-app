@@ -1,6 +1,28 @@
-# PIPE — Estado Actual do Projecto — v1.8.63
+# PIPE — Estado Actual do Projecto — v1.8.64
 
 > **Correcção (redesign do Inventário, Fase 1):** a migration `99dac0140595` da fundação do Inventário **já está aplicada em produção e é a revisão actual**. Todas as menções abaixo e em relatórios anteriores a “continua por aplicar em produção” estão supersedidas por esta nota; as entradas históricas mantêm-se como registo do que era verdade à data.
+
+---
+
+## Módulo Inventário — refactor do frontend (Lotes A, B e C) (2026-12-15)
+
+**Concluído**
+- **Lote A** — base visual dos controlos do Inventário com alvos de toque de pelo menos 44 px, foco visível e estados desactivados coerentes; formatação numérica PT-PT centralizada (`_fmt_quantidade`/filtro `quantidade` com vírgula decimal e sem zeros finais supérfluos; `_fmt_quantidade_input` com ponto decimal para `value` de inputs; `_fmt_valor`/filtro `valor` com vírgula e casas fixas para custos e preços); link Início com `activo` e `aria-current="page"` preservado, incluindo no ecrã inicial; cache-buster CSS e cache do service worker actualizados.
+- **Lote B** — variantes com tabela em desktop (>=700 px) e cartões em mobile (<=699 px), com nome/opções, SKU secundário sem quebra, estado, stock destacado e acções acessíveis; atributos vazios omitidos nos cartões; navegação desktop preservada com Categorias em Configuração; navegação inferior mobile compacta (Início, Stock, Histórico, Produtos) com estado activo/`aria-current` e `env(safe-area-inset-bottom)`.
+- **Lote C** — bloqueio de entrega sem stock no servidor e na UI, com razão explícita; receber continua permitido; lista de Stock e pesquisa de Entrega mostram “Sem stock”/estado bloqueado e desactivam a entrega; cartão “em falta” do Início abre Stock filtrado por esgotados; “quase a acabar” abre o filtro `baixo`; coerência entre contagem e filtro; estados de stock com tokens de tema, sem opacidade global nem cor fixa.
+- Commits da branch `refactor/inventario-frontend`: `42e85af` (Lote A parcial), `64785f8` (Lote A), `b0d0e6f` (Lote B), `4e7eb31` (Lote C).
+- Relatório em `docs/historico/RELATORIO_REFACTOR_FRONTEND_INVENTARIO_LOTES_ABC.md`; verificação pré-deploy em `docs/historico/VERIFICACAO_PRE_DEPLOY_REFACTOR_INVENTARIO_4e7eb31.md`.
+
+**Testes**
+- Suite do Inventário em worktree limpo do HEAD `4e7eb31`: **433 passed, 3251 warnings** (61,22 s), 0 failed. Foram acrescentados/actualizados testes de formatação, mobile, bloqueio de entrega sem stock e coerência de estados; `git diff --check` limpo.
+- A verificação pré-deploy confirmou ainda: Categorias alcançável em mobile por Início → Configuração → Gerir categorias e Produtos → Gerir categorias; barra inferior com reserva de `4.5rem + safe-area` no body; cache actual `v=11`/`pipe-v7` superior a `v=8`/`pipe-v4` de `a087374`.
+- Validação visual em browser real (380 px, contraste e safe area) não foi executada por ausência de browser headless; checklist manual incluído no relatório.
+
+**Estado de publicação e deploy**
+- Branch `refactor/inventario-frontend` publicada no remoto `origin` (com upstream); não integrada em `main`; sem deploy nem migração executados.
+- Sem alterações de esquema, migrações, dependências ou `.env`. A produção activa continua no home server; PythonAnywhere mantém-se histórico (`git pull` + Reload).
+- **Home server:** antes de actualizar, preservar a imagem actual com `docker tag pipe:web pipe:web-<AAAAMMDD>-pre-deploy`; confirmar o clone/remoto no servidor, actualizar o checkout com `git pull` e reconstruir com `docker compose up -d --build pipe`; confirmar com `docker compose ps` e logs.
+- **Rollback:** repor o commit anterior aprovado no checkout e reapontar a imagem anterior etiquetada (`docker tag pipe:web-<AAAAMMDD>-pre-deploy pipe:web`), recriando sem rebuild com `docker compose up -d --no-deps --force-recreate pipe`. Não há migrações a reverter.
 
 ---
 
@@ -437,7 +459,7 @@ pipe-app/
 │   │   ├── css/pipe.css     # design system (tema escuro + tema claro via tokens semânticos) + cores de eventos do Calendário + navegação secundária
 │   │   ├── icons/           # icon-192.png, icon-512.png (PWA)
 │   │   ├── manifest.json    # PWA — manifest
-│   │   ├── sw.js            # PWA — service worker (network-first para CSS/JS/HTML, cache pipe-v3)
+│   │   ├── sw.js            # PWA — service worker (network-first para CSS/JS/HTML, cache pipe-v7)
 │   │   └── js/
 │   │       └── pipe.js      # JS base (alertas + alternância de tema claro/escuro)
 │   ├── templates/
@@ -1003,7 +1025,7 @@ A baseline `3b14f5bd26a5` cobre todas as tabelas e colunas actuais (incluindo `e
 - Produção em home server (Ubuntu Server) via Docker Compose (serviços `pipe` e `pipe-worker`); PythonAnywhere mantido apenas como histórico da migração anterior. Base de dados SQLite em `instance/pipe.db` e `instance/tasks.db`.
 - Modelo app factory: `create_app(config_name)` com ambiente `testing` para testes (SQLite em memória)
 - Frontend vanilla JS inline nos templates; sem ficheiros JS externos por módulo
-- PWA: `manifest.json` + `sw.js` (service worker, cache `pipe-v3`)
+- PWA: `manifest.json` + `sw.js` (service worker, cache `pipe-v7`; CSS `?v=11`)
 - Autenticação de dois fatores via Telegram, email e TOTP; convites com validade de 7 dias para registo
 
 ---

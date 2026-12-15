@@ -8,6 +8,35 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 > **Correcção:** a migration `99dac0140595` da fundação do Inventário já está aplicada em produção e é a revisão actual. As referências abaixo a “continua por aplicar em produção” descrevem o estado à data de cada versão e estão supersedidas por esta nota.
 
+## [v1.8.64] — 2026-12-15
+Concluído o refactor do frontend do Inventário (Lotes A, B e C).
+
+**Adicionado**
+- Lote A: base visual dos controlos do Inventário com alvos de toque de pelo menos 44 px, foco visível e estados desactivados coerentes; formatação numérica PT-PT centralizada com `_fmt_quantidade`/filtro `quantidade` (vírgula decimal e sem zeros finais supérfluos), `_fmt_quantidade_input` (ponto decimal para `value` de inputs) e `_fmt_valor`/filtro `valor` (custos a 4 casas e preços a 2 casas com vírgula).
+- Lote B: listagem de variantes com tabela em desktop (>=700 px) e cartões em mobile (<=699 px), omissão de atributos vazios, SKU secundário sem quebra e acções acessíveis; navegação inferior mobile compacta (Início, Stock, Histórico, Produtos) com estado activo/`aria-current` e `env(safe-area-inset-bottom)`, preservando a navegação desktop com Categorias em Configuração.
+- Lote C: bloqueio de entrega sem stock no servidor e na UI, com razão explícita; lista de Stock e pesquisa de Entrega mostram “Sem stock”/estado bloqueado e desactivam a entrega; receber continua permitido; cartão “em falta” do Início abre `/inventario/stock?filtro=esgotados` e “quase a acabar” abre o filtro `baixo`; coerência entre contagem e filtro de esgotados.
+- Testes estruturais/de regressão em `tests/test_inventario_mobile.py` e `tests/test_inventario_sem_stock.py` (novos), além de actualizações em `tests/test_inventario_operacoes.py`, `tests/test_inventario_variantes.py`, `tests/test_inventario_movimentos_routes.py`, `tests/test_inventario_routes.py` e `tests/test_inventario_stock.py`.
+
+**Corrigido**
+- Link Início da navegação mantém classe condicional `activo` e `aria-current="page"`, incluindo no ecrã inicial.
+- Formulários de operação/correção deixam de converter ponto decimal em vírgula no `value` dos inputs; texto apresentado mantém vírgula PT-PT.
+- Estados de stock esgotado passam a usar tokens de tema, sem opacidade global nem cor fixa.
+
+**Validação**
+- Suite do Inventário em worktree limpo do HEAD `4e7eb31`: **433 passed, 3251 warnings** (61,22 s), 0 failed.
+- Verificação pré-deploy: branch local sem upstream, único remoto `origin`; Categorias alcançável em mobile por Início → Configuração → Gerir categorias e Produtos → Gerir categorias; barra inferior com reserva de `4.5rem + safe-area` no body; cache actual `?v=11`/`pipe-v7` superior ao anterior `?v=8`/`pipe-v4` de `a087374`.
+- Validação visual em browser real a 380 px/contraste/safe area não executada por falta de browser headless; checklist manual incluído no relatório.
+- Relatórios: `docs/historico/RELATORIO_REFACTOR_FRONTEND_INVENTARIO_LOTES_ABC.md` e `docs/historico/VERIFICACAO_PRE_DEPLOY_REFACTOR_INVENTARIO_4e7eb31.md`.
+
+**Notas de deploy**
+- Sem alterações de esquema, migrações, dependências ou `.env`.
+- Branch `refactor/inventario-frontend` publicada no remoto `origin` (com upstream), não integrada em `main`; deploy não executado.
+- Home server: antes de actualizar, preservar a imagem actual (`docker tag pipe:web pipe:web-<AAAAMMDD>-pre-deploy`); confirmar o clone/remoto no servidor, actualizar o checkout com `git pull` e reconstruir com `docker compose up -d --build pipe`; confirmar com `docker compose ps` e logs.
+- Rollback: repor o commit anterior aprovado no checkout e reapontar a imagem anterior etiquetada (`docker tag pipe:web-<AAAAMMDD>-pre-deploy pipe:web`), recriando sem rebuild com `docker compose up -d --no-deps --force-recreate pipe`.
+- PythonAnywhere (histórico): `git pull` + Reload da aplicação web; rollback repõe o commit anterior e faz novo Reload.
+
+---
+
 ## Desenvolvimento do módulo Inventário — 2026-12-08
 
 **Fundação de dados**
