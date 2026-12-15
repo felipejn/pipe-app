@@ -40,8 +40,18 @@
 
     <div class="secao-acoes inventario-detalhe-acoes">
         <a class="btn-primario" href="{{ url_for('inventario.variantes_listagem', produto_id=produto.id) }}">Gerir variantes</a>
-        <a class="btn-primario" href="{{ url_for('inventario.produto_editar', produto_id=produto.id, termo=request.args.get('termo', ''), categoria_id=request.args.get('categoria_id', ''), estado=request.args.get('estado', 'todos')) }}">Editar produto</a>
-        <a class="btn-secundario" href="{{ url_for('inventario.produtos', termo=request.args.get('termo', ''), categoria_id=request.args.get('categoria_id', ''), estado=request.args.get('estado', 'todos')) }}">Voltar à listagem</a>
+        <a class="btn-primario" href="{{ url_for('inventario.produto_editar', produto_id=produto.id, termo=request.args.get('termo', ''), categoria_id=request.args.get('categoria_id', ''), estado=request.args.get('estado', 'activos')) }}">Editar produto</a>
+        <a class="btn-secundario" href="{{ url_for('inventario.produtos', termo=request.args.get('termo', ''), categoria_id=request.args.get('categoria_id', ''), estado=request.args.get('estado', 'activos')) }}">Voltar à listagem</a>
+        {% if produto.arquivado %}
+        <a class="btn-secundario" href="{{ url_for('inventario.produto_reactivar', produto_id=produto.id) }}">Reactivar</a>
+        {% else %}
+        <a class="btn-secundario btn-perigo" href="{{ url_for('inventario.produto_arquivar', produto_id=produto.id) }}">Arquivar</a>
+        {% if tem_movimentos %}
+        <p class="inventario-dica-campo">Este produto tem movimentos registados, por isso só pode ser arquivado — o histórico é preservado.</p>
+        {% else %}
+        <a class="btn-secundario btn-perigo" href="{{ url_for('inventario.produto_eliminar', produto_id=produto.id) }}">Eliminar produto</a>
+        {% endif %}
+        {% endif %}
     </div>
 </section>
 {% endblock %}

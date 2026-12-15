@@ -2817,6 +2817,16 @@ input[type="date"] {
     opacity: 0.65;
     cursor: not-allowed;
 }
+.pagina-modulos button.btn-perigo,
+.pagina-modulos a.btn-perigo {
+    color: var(--cor-erro-texto);
+    border-color: var(--cor-erro);
+}
+.pagina-modulos button.btn-perigo:hover,
+.pagina-modulos a.btn-perigo:hover {
+    color: var(--cor-erro);
+    border-color: var(--cor-erro);
+}
 .inv-stock-item.inv-stock-esgotado { border-color: var(--cor-erro); }
 .inventario-estado-stock.inventario-estado-esgotado {
     background: var(--cor-superficie-2);

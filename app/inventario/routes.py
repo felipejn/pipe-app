@@ -159,6 +159,8 @@ def produto_detalhe(produto_id):
     )
     return render_template(
         'inventario/produto_detalhe.html', produto=produto, categoria=categoria,
+        tem_movimentos=services.tem_movimentos_produto(
+            current_user.id, produto.id),
     )
 
 
@@ -213,6 +215,105 @@ def produto_editar(produto_id):
         'inventario/produto_form.html', form=form, categorias=categorias,
         titulo='Editar produto', produto=produto,
     )
+
+
+def _produto_ou_404(produto_id):
+    try:
+        return services.obter_produto(current_user.id, produto_id)
+    except services.NaoEncontrado:
+        abort(404)
+
+
+def _dados_confirmacao_produto(produto):
+    stock = services.obter_stock_produto(current_user.id, produto.id)
+    return {
+        'stock_fmt': _fmt_quantidade(stock),
+        'stock_positivo': stock > 0,
+        'tem_movimentos': services.tem_movimentos_produto(
+            current_user.id, produto.id),
+    }
+
+
+def _confirmar_produto(produto_id, acao):
+    produto = _produto_ou_404(produto_id)
+    if acao == 'reactivar' and not produto.arquivado:
+        flash('Este produto já está activo.', 'aviso')
+        return redirect(url_for('inventario.produto_detalhe', produto_id=produto_id))
+    if acao == 'arquivar' and produto.arquivado:
+        flash('Este produto já está arquivado.', 'aviso')
+        return redirect(url_for('inventario.produto_detalhe', produto_id=produto_id))
+    return render_template(
+        'inventario/produto_confirmar.html',
+        produto=produto,
+        acao=acao,
+        titulo={'arquivar': 'Arquivar produto',
+                'reactivar': 'Reactivar produto',
+                'eliminar': 'Eliminar produto'}[acao],
+        **_dados_confirmacao_produto(produto),
+    )
+
+
+def _executar_acao_produto(produto_id, acao):
+    resultado = None
+    try:
+        if acao == 'arquivar':
+            services.arquivar_produto(current_user.id, produto_id)
+        elif acao == 'reactivar':
+            services.reactivar_produto(current_user.id, produto_id)
+        else:
+            resultado = services.eliminar_produto(current_user.id, produto_id)
+    except services.NaoEncontrado:
+        abort(404)
+    except services.ValidacaoInventario as erro:
+        flash(str(erro), 'erro')
+    except services.ConflitoConcorrencia:
+        flash('A base de dados está temporariamente ocupada. Tenta novamente.', 'erro')
+    except services.IntegridadeInventario:
+        current_app.logger.exception(
+            'Falha de integridade ao %s o produto %s.', acao, produto_id)
+        flash('Não foi possível concluir a operação. Tenta novamente.', 'erro')
+    else:
+        if acao == 'arquivar':
+            flash('Produto arquivado. As variantes mantêm o estado que tinham.', 'sucesso')
+        elif acao == 'reactivar':
+            flash('Produto reactivado.', 'sucesso')
+        elif resultado.arquivado:
+            flash('Produto arquivado. O histórico de movimentos foi preservado.', 'sucesso')
+        else:
+            flash('Produto eliminado.', 'sucesso')
+    if acao == 'eliminar' and resultado is not None and not resultado.arquivado:
+        return redirect(url_for('inventario.produtos'))
+    return redirect(url_for(
+        'inventario.produto_detalhe', produto_id=produto_id,
+        **_filtros_listagem_produtos(),
+    ))
+
+
+@bp.route('/produtos/<int:produto_id>/arquivar', methods=['GET', 'POST'])
+@login_required
+@limiter.limit('10/minute', methods=['POST'])
+def produto_arquivar(produto_id):
+    if request.method == 'POST':
+        return _executar_acao_produto(produto_id, 'arquivar')
+    return _confirmar_produto(produto_id, 'arquivar')
+
+
+@bp.route('/produtos/<int:produto_id>/reactivar', methods=['GET', 'POST'])
+@login_required
+@limiter.limit('10/minute', methods=['POST'])
+def produto_reactivar(produto_id):
+    if request.method == 'POST':
+        return _executar_acao_produto(produto_id, 'reactivar')
+    return _confirmar_produto(produto_id, 'reactivar')
+
+
+@bp.route('/produtos/<int:produto_id>/eliminar', methods=['GET', 'POST'])
+@login_required
+@limiter.limit('10/minute', methods=['POST'])
+def produto_eliminar(produto_id):
+    if request.method == 'POST':
+        return _executar_acao_produto(produto_id, 'eliminar')
+    return _confirmar_produto(produto_id, 'eliminar')
 
 
 @bp.route('/produtos/<int:produto_id>/variantes')

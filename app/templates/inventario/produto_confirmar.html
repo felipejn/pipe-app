@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }} — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-operacao">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho inventario-detalhe-cabecalho">
+        <div>
+            <p class="subtitulo">Confirma antes de continuar</p>
+            <h1 class="inventario-titulo-produto">{{ produto.nome }}</h1>
+        </div>
+        <span class="inventario-estado-produto{% if produto.arquivado %} arquivado{% endif %}">
+            {% if produto.arquivado %}Arquivado{% elif produto.ativo %}Activo{% else %}Inactivo{% endif %}
+        </span>
+    </header>
+
+    <section class="cartao inv-confirmar" aria-labelledby="titulo-confirmar">
+        <h2 id="titulo-confirmar" class="inv-sr-only">Resumo da operação</h2>
+        {% if acao == 'arquivar' %}
+        <p class="inv-confirmar-linha">
+            Vamos arquivar <strong>{{ produto.nome }}</strong>. Deixa de aparecer
+            nas pesquisas e listas do dia a dia, mas o histórico é preservado.
+        </p>
+        {% if stock_positivo %}
+        <p class="inv-confirmar-stock">
+            Stock restante: <strong>{{ stock_fmt }}</strong>.
+            Podes arquivar mesmo com stock; o valor fica registado no histórico.
+        </p>
+        {% endif %}
+        <p class="inventario-dica-campo">
+            As variantes mantêm o estado que tinham. Para voltar a usá-las,
+            reactiva primeiro o produto.
+        </p>
+        {% elif acao == 'reactivar' %}
+        <p class="inv-confirmar-linha">
+            Vamos reactivar <strong>{{ produto.nome }}</strong>. Volta a aparecer
+            nas pesquisas e listas do dia a dia.
+        </p>
+        <p class="inventario-dica-campo">
+            As variantes mantêm o estado que tinham quando o produto foi arquivado.
+        </p>
+        {% else %}
+        <p class="inv-confirmar-linha">
+            Vamos eliminar <strong>{{ produto.nome }}</strong> de forma
+            <strong>permanente</strong>. Esta ação não pode ser anulada.
+        </p>
+        {% if tem_movimentos %}
+        <p class="inv-confirmar-stock">
+            Este produto tem movimentos registados e não pode ser eliminado.
+            Podes arquivá-lo para o retirar do dia a dia e preservar o histórico.
+        </p>
+        {% else %}
+        <p class="inventario-dica-campo">
+            O produto e as suas variantes serão eliminados. Não há movimentos
+            registados que precisem de ser preservados.
+        </p>
+        {% endif %}
+        {% endif %}
+    </section>
+
+    {% if acao == 'eliminar' and tem_movimentos %}
+    <div class="secao-acoes inventario-formulario-acoes">
+        <a class="btn-primario" href="{{ url_for('inventario.produto_arquivar', produto_id=produto.id) }}">Arquivar em vez disso</a>
+        <a class="btn-secundario" href="{{ url_for('inventario.produto_detalhe', produto_id=produto.id) }}">Voltar atrás</a>
+    </div>
+    {% else %}
+    <form method="post" action="{% if acao == 'arquivar' %}{{ url_for('inventario.produto_arquivar', produto_id=produto.id) }}{% elif acao == 'reactivar' %}{{ url_for('inventario.produto_reactivar', produto_id=produto.id) }}{% else %}{{ url_for('inventario.produto_eliminar', produto_id=produto.id) }}{% endif %}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="secao-acoes inventario-formulario-acoes">
+            <button class="btn-primario{% if acao == 'eliminar' %} btn-perigo{% endif %}" type="submit">
+                {% if acao == 'arquivar' %}Arquivar{% elif acao == 'reactivar' %}Reactivar{% else %}Eliminar definitivamente{% endif %}
+            </button>
+            <a class="btn-secundario" href="{{ url_for('inventario.produto_detalhe', produto_id=produto.id) }}">Voltar atrás</a>
+        </div>
+    </form>
+    {% endif %}
+</section>
+{% endblock %}

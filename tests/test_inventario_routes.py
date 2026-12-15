@@ -971,7 +971,7 @@ def test_template_produto_sem_categoria_e_arquivado_mostra_estado_claro(
     assert b'Editar produto' in resposta.data
     assert b'Voltar' in resposta.data or b'Produtos' in resposta.data
     assert b'Eliminar' not in resposta.data
-    assert b'Reactivar' not in resposta.data
+    assert b'>Reactivar</a>' in resposta.data
 
 
 def test_template_formulario_mostra_erros_e_mensagem_flash(
