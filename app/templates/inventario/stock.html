@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% import "inventario/_componentes.html" as inv %}
+{% block titulo %}Stock - Inventário{% endblock %}
+
+{% macro estado_texto(estado, unidade, stock_fmt) %}
+    {% if estado == 'esgotados' %}Em falta
+    {% elif estado == 'baixo' %}Quase a acabar ({{ stock_fmt }} {{ unidade }})
+    {% elif estado == 'com-stock' %}Temos {{ stock_fmt }} {{ unidade }}
+    {% else %}{{ stock_fmt }} {{ unidade }}
+    {% endif %}
+{% endmacro %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-stock">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho">
+        <div>
+            <h1>Stock</h1>
+            <p class="subtitulo">Consulta e gere o stock dos teus artigos.</p>
+        </div>
+    </header>
+
+    <form method="get" class="formulario inv-pesquisa" role="search">
+        <div class="campo-formulario">
+            <label for="q">Procurar por nome, código, tamanho ou cor</label>
+            <input id="q" class="form-control inv-pesquisa-input" type="search" name="q"
+                   value="{{ termo }}" placeholder="Ex.: T-shirt azul M" autofocus>
+        </div>
+        <button class="btn-primario inv-pesquisa-btn" type="submit">Procurar</button>
+    </form>
+
+    <nav class="inv-filtros" aria-label="Filtros de stock">
+        {% set filtros = [('todos', 'Todos'), ('com-stock', 'Com stock'), ('baixo', 'Stock baixo'), ('esgotados', 'Esgotados')] %}
+        {% for valor, rotulo in filtros %}
+        <a class="btn-filtro{% if filtro == valor %} activo{% endif %}"
+           href="{{ url_for('inventario.stock', q=termo, filtro=valor) }}"
+           {% if filtro == valor %}aria-current="page"{% endif %}>{{ rotulo }}</a>
+        {% endfor %}
+    </nav>
+
+    <section aria-labelledby="titulo-stock">
+        <header class="inventario-resultados-cabecalho">
+            <h2 id="titulo-stock">Artigos</h2>
+            <p class="inventario-contagem" aria-live="polite">{{ total }} artigo(s)</p>
+        </header>
+    {% if itens %}
+    <ul class="inv-stock-lista">
+        {% for item in itens %}
+        <li class="inv-stock-item{% if item.estado == 'esgotados' %} inv-stock-esgotado{% endif %}"
+            data-estado="{{ item.estado }}">
+            <div class="inv-stock-info">
+                <span class="inv-stock-rotulo">{{ item.rotulo }}</span>
+                <span class="inv-stock-estado">{{ estado_texto(item.estado, item.variante.unidade, item.stock_fmt) }}</span>
+            </div>
+            <div class="inv-stock-quantidade">
+                <strong>{{ item.stock_fmt }}</strong>{% if item.variante.unidade != 'un' %} {{ item.variante.unidade }}{% endif %}
+            </div>
+            <div class="inv-stock-acoes">
+                <a class="btn-secundario btn-pequeno inv-acao" href="{{ url_for('inventario.receber_opcao', variante_id=item.variante.id) }}">Receber</a>
+                {% if item.estado != 'esgotados' %}
+                <a class="btn-secundario btn-pequeno inv-acao" href="{{ url_for('inventario.entregar_opcao', variante_id=item.variante.id) }}">Entregar</a>
+                {% endif %}
+                <a class="btn-secundario btn-pequeno inv-acao" href="{{ url_for('inventario.corrigir_opcao', variante_id=item.variante.id) }}">Corrigir</a>
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <div class="cartao-modulo inventario-estado-vazio" role="status">
+        <div class="modulo-info">
+            <h3>{% if termo %}Não encontrámos esse artigo{% else %}Ainda não há artigos{% endif %}</h3>
+            <p>{% if termo %}Verifica a pesquisa ou cria o produto em Configuração.{% else %}Quando adicionares artigos, aparecerão aqui.{% endif %}</p>
+        </div>
+    </div>
+    {% endif %}
+    </section>
+</section>
+{% endblock %}

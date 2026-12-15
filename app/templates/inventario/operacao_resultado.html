@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titulo %}Operação concluída — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-operacao">
+    {% include "inventario/_navegacao.html" %}
+
+    <section class="cartao inv-resultado-final" aria-labelledby="titulo-resultado" role="status">
+        <h1 id="titulo-resultado">
+            {% if tipo == 'entrada' %}Recebemos {{ quantidade_fmt }}{% else %}Entregámos {{ quantidade_fmt }}{% endif %}
+            {% if unidade != 'un' %} {{ unidade }}{% endif %}
+        </h1>
+        <p>{{ rotulo }} — {{ motivo_rotulo }}.</p>
+        <p class="inv-stock-atual">Agora temos <strong>{{ stock_fmt }}</strong>{% if unidade != 'un' %} {{ unidade }}{% endif %}.</p>
+    </section>
+
+    <div class="secao-acoes inventario-formulario-acoes inv-resultado-acoes">
+        <a class="btn-primario" href="{{ url_for('inventario.receber') }}">Receber outro</a>
+        <a class="btn-secundario" href="{{ url_for('inventario.entregar') }}">Entregar outro</a>
+        <a class="btn-secundario" href="{{ url_for('inventario.index') }}">Voltar ao início</a>
+    </div>
+</section>
+{% endblock %}

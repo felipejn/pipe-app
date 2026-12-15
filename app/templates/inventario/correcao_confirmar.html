@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titulo %}Confirmar correção — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-operacao">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho">
+        <div>
+            <p class="subtitulo">Confirma a correção</p>
+            <h1 class="inventario-titulo-produto">{{ produto.nome }}{% if variante.tamanho or variante.cor %} ({{ variante.tamanho or '' }}{% if variante.tamanho and variante.cor %} · {% endif %}{{ variante.cor or '' }}){% endif %}</h1>
+        </div>
+    </header>
+
+    <section class="cartao inv-confirmar" aria-labelledby="titulo-confirmar">
+        <h2 id="titulo-confirmar" class="inv-sr-only">Resumo da correção</h2>
+        <p class="inv-confirmar-linha">{{ mensagem }}</p>
+        <p class="inv-confirmar-stock">Tínhamos registado <strong>{{ stock_fmt }}</strong> {{ unidade }}. Contaste <strong>{{ contada_fmt }}</strong> {{ unidade }}.</p>
+    </section>
+
+    <form method="post" action="{{ url_for('inventario.corrigir_confirmar', variante_id=variante.id) }}">
+        <input type="hidden" name="token" value="{{ token }}">
+        <div class="secao-acoes inventario-formulario-acoes">
+            <button class="btn-primario" type="submit">Confirmar e gravar</button>
+            <a class="btn-secundario" href="{{ url_for('inventario.corrigir_opcao', variante_id=variante.id) }}">Voltar atrás</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

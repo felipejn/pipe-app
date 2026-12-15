@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block titulo %}Confirmar — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-operacao">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho">
+        <div>
+            <p class="subtitulo">Confirma antes de gravar</p>
+            <h1 class="inventario-titulo-produto">{{ rotulo }}</h1>
+        </div>
+    </header>
+
+    <section class="cartao inv-confirmar" aria-labelledby="titulo-confirmar">
+        <h2 id="titulo-confirmar" class="inv-sr-only">Resumo da operação</h2>
+        <p class="inv-confirmar-linha">
+            {% if tipo == 'entrada' %}Vamos receber <strong>{{ quantidade_fmt }}</strong>
+            {% else %}Vamos entregar <strong>{{ quantidade_fmt }}</strong>{% endif %}
+            {% if unidade != 'un' %} {{ unidade }}{% endif %}
+            — {{ motivo_rotulo }}.
+        </p>
+        <p class="inv-confirmar-stock">Temos <strong>{{ stock_fmt }}</strong> e passamos a ter <strong>{{ novo_stock_fmt }}</strong>.</p>
+        {% if form.nota.data %}<p class="inventario-dica-campo">Nota: {{ form.nota.data }}</p>{% endif %}
+    </section>
+
+    <form method="post" action="{{ url_for('inventario.receber_gravar', variante_id=variante.id) if tipo == 'entrada' else url_for('inventario.entregar_gravar', variante_id=variante.id) }}">
+        {{ form.hidden_tag() }}
+        <input type="hidden" name="quantidade" value="{{ quantidade_fmt }}">
+        <input type="hidden" name="motivo" value="{{ form.motivo.data }}">
+        <input type="hidden" name="nota" value="{{ form.nota.data or '' }}">
+        <div class="secao-acoes inventario-formulario-acoes">
+            <button class="btn-primario" type="submit">Confirmar e gravar</button>
+            <a class="btn-secundario" href="{{ url_for('inventario.receber_opcao', variante_id=variante.id) if tipo == 'entrada' else url_for('inventario.entregar_opcao', variante_id=variante.id) }}">Voltar atrás</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

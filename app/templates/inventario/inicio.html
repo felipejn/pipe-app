@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "inventario/_componentes.html" as inv %}
+{% block titulo %}Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-inicio">
+    {% include "inventario/_navegacao.html" %}
+
+    <header class="pagina-cabecalho">
+        <div>
+            <h1>Inventário</h1>
+            <p class="subtitulo">O que precisas fazer hoje?</p>
+        </div>
+    </header>
+
+    {% if total_em_falta or total_baixo %}
+    <section class="inv-aviso" aria-labelledby="titulo-aviso-stock">
+        <h2 id="titulo-aviso-stock">Stock</h2>
+        <p>
+            {% if total_em_falta %}<strong>{{ total_em_falta }} em falta</strong>{% if total_baixo %} · {% endif %}{% endif %}
+            {% if total_baixo %}<strong>{{ total_baixo }} quase a acabar</strong>{% endif %}
+        </p>
+        <p><a href="{{ url_for('inventario.produtos') }}">Ver produtos</a></p>
+    </section>
+    {% endif %}
+
+    <section aria-labelledby="titulo-tarefas">
+        <h2 id="titulo-tarefas" class="inv-titulo-seccao">Tarefas do dia a dia</h2>
+        <div class="inv-tarefas">
+            {{ inv.cartao_tarefa(url_for('inventario.receber'), 'Receber produtos', 'Registar a chegada de mercadoria', '↓', true) }}
+            {{ inv.cartao_tarefa(url_for('inventario.entregar'), 'Entregar produtos', 'Registar uma venda ou entrega', '↑', true) }}
+            {{ inv.cartao_tarefa(url_for('inventario.stock'), 'Consultar stock', 'Ver quanto temos de cada artigo', '≡') }}
+            {{ inv.cartao_tarefa(url_for('inventario.produtos'), 'Ver histórico', 'O que entrou e saiu, artigo a artigo', '◷') }}
+        </div>
+        <p class="inventario-dica-campo">Escolhe um produto para receber, entregar ou ver o seu histórico.</p>
+    </section>
+
+    {% if total_produtos == 0 %}
+    <section aria-labelledby="titulo-comecar">
+        <h2 id="titulo-comecar" class="inv-titulo-seccao">Para começar</h2>
+        {{ inv.estado_vazio('Ainda não tens produtos.', 'Cria o primeiro produto para começares a registar entradas e saídas.',
+                            url_for('inventario.produto_novo'), 'Criar primeiro produto') }}
+    </section>
+    {% endif %}
+
+    <section aria-labelledby="titulo-configuracao" class="inv-config-resumo">
+        <h2 id="titulo-configuracao" class="inv-titulo-seccao">Configuração</h2>
+        <p>Produtos, opções (tamanho e cor) e categorias — só quando precisas de organizar a loja.</p>
+        <div class="inv-config-acoes">
+            <a class="btn-secundario" href="{{ url_for('inventario.produto_novo') }}">Novo produto</a>
+            <a class="btn-secundario" href="{{ url_for('inventario.categorias') }}">Gerir categorias</a>
+        </div>
+    </section>
+</section>
+{% endblock %}

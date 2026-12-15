@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }} — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-operacao">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho">
+        <div>
+            <p class="subtitulo">{{ titulo }}</p>
+            <h1 class="inventario-titulo-produto">{{ rotulo }}</h1>
+            <p class="inv-stock-atual" aria-live="polite">Temos agora <strong>{{ stock_fmt }}</strong>{% if variante.unidade != 'un' %} {{ variante.unidade }}{% endif %}</p>
+        </div>
+        <a class="btn-secundario" href="{{ url_for('inventario.receber') if tipo == 'entrada' else url_for('inventario.entregar') }}">Procurar outro artigo</a>
+    </header>
+
+    <form method="post" class="formulario inventario-formulario inv-operacao-form" novalidate>
+        {{ form.hidden_tag() }}
+
+        <div class="campo-formulario">
+            <span id="quantidade-rotulo">{{ form.quantidade.label.text }}</span>
+            <div class="inv-qtd">
+                <button type="button" class="btn-secundario inv-qtd-btn" data-passo="-1" aria-label="Diminuir quantidade">−</button>
+                {{ form.quantidade(class="form-control inv-qtd-input", id="quantidade", inputmode="decimal",
+                                   aria_invalid="true" if form.quantidade.errors else "false",
+                                   aria_describedby="quantidade-erros" if form.quantidade.errors else "",
+                                   placeholder="0", autofocus=true) }}
+                <button type="button" class="btn-secundario inv-qtd-btn" data-passo="1" aria-label="Aumentar quantidade">+</button>
+            </div>
+            {% if form.quantidade.errors %}
+            <ul class="erro-campo" id="quantidade-erros" role="alert">
+                {% for erro in form.quantidade.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+            {% if tipo == 'saida' %}<p class="inventario-dica-campo">Não podes entregar mais do que temos ({{ stock_fmt }}).</p>{% endif %}
+        </div>
+
+        <fieldset class="campo-formulario inv-motivos">
+            <legend>Motivo</legend>
+            {% for valor, rotulo_motivo in motivos %}
+            <label class="inv-motivo">
+                <input type="radio" name="motivo" value="{{ valor }}"
+                       {% if (form.motivo.data or motivos[0][0]) == valor %}checked{% endif %}>
+                <span>{{ rotulo_motivo }}</span>
+            </label>
+            {% endfor %}
+            {% if form.motivo.errors %}
+            <ul class="erro-campo" role="alert">
+                {% for erro in form.motivo.errors %}<li>{{ erro }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </fieldset>
+
+        <details class="campo-formulario inv-nota">
+            <summary>Adicionar nota (opcional)</summary>
+            {{ form.nota(class="form-control", rows="2", placeholder="Ex.: factura n.º 12") }}
+        </details>
+
+        <div class="secao-acoes inventario-formulario-acoes">
+            <button class="btn-primario" type="submit">Continuar</button>
+            <a class="btn-secundario" href="{{ url_for('inventario.index') }}">Cancelar</a>
+        </div>
+    </form>
+
+    <script>
+    document.querySelectorAll('.inv-qtd-btn').forEach(function (botao) {
+        botao.addEventListener('click', function () {
+            var entrada = document.getElementById('quantidade');
+            var valor = parseFloat((entrada.value || '0').replace(',', '.')) || 0;
+            valor = Math.max(0, valor + parseInt(botao.dataset.passo, 10));
+            entrada.value = Number.isInteger(valor) ? String(valor) : String(valor).replace('.', ',');
+            entrada.focus();
+        });
+    });
+    </script>
+</section>
+{% endblock %}

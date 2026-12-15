@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block titulo %}Já estava correcto — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-operacao">
+    {% include "inventario/_navegacao.html" %}
+
+    <section class="cartao inv-resultado-final" aria-labelledby="titulo-resultado" role="status">
+        <h1 id="titulo-resultado">Já estava correcto</h1>
+        <p>{{ produto.nome }}{% if variante.tamanho or variante.cor %} ({{ variante.tamanho or '' }}{% if variante.tamanho and variante.cor %} · {% endif %}{{ variante.cor or '' }}){% endif %} — contaste <strong>{{ stock_fmt }}</strong> {{ unidade }}, igual ao registado.</p>
+        <p class="inventario-dica-campo">Nenhum movimento foi registado.</p>
+    </section>
+
+    <div class="secao-acoes inventario-formulario-acoes inv-resultado-acoes">
+        <a class="btn-primario" href="{{ url_for('inventario.stock') }}">Voltar ao stock</a>
+        <a class="btn-secundario" href="{{ url_for('inventario.corrigir_opcao', variante_id=variante.id) }}">Corrigir outro artigo</a>
+    </div>
+</section>
+{% endblock %}

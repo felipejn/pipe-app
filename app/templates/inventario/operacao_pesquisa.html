@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }} — Inventário{% endblock %}
+
+{% block conteudo %}
+<section class="pagina-modulos inventario-operacao">
+    {% include "inventario/_navegacao.html" %}
+    <header class="pagina-cabecalho">
+        <div>
+            <h1>{{ titulo }}</h1>
+            <p class="subtitulo">Procura o artigo pelo nome, tamanho, cor ou código.</p>
+        </div>
+        <a class="btn-secundario" href="{{ url_for('inventario.index') }}">Voltar ao início</a>
+    </header>
+
+    <form method="get" class="formulario inv-pesquisa" role="search">
+        <div class="campo-formulario">
+            <label for="q">O que queres {% if tipo == 'entrada' %}receber{% else %}entregar{% endif %}?</label>
+            <input id="q" class="form-control inv-pesquisa-input" type="search" name="q"
+                   value="{{ termo }}" placeholder="Ex.: T-shirt azul M" autofocus>
+        </div>
+        <button class="btn-primario inv-pesquisa-btn" type="submit">Procurar</button>
+    </form>
+
+    {% if termo %}
+    <section aria-labelledby="titulo-resultados">
+        <header class="inventario-resultados-cabecalho">
+            <h2 id="titulo-resultados">Resultados</h2>
+            <p class="inventario-contagem" aria-live="polite">{{ resultados|length }} artigo(s)</p>
+        </header>
+        {% if resultados %}
+        <ul class="inv-resultados">
+            {% for item in resultados %}
+            <li>
+                <a class="inv-resultado" href="{{ url_for('inventario.receber_opcao', variante_id=item.variante.id) if tipo == 'entrada' else url_for('inventario.entregar_opcao', variante_id=item.variante.id) }}">
+                    <span class="inv-resultado-rotulo">{{ item.rotulo }}</span>
+                    <span class="inv-resultado-stock">Temos <strong>{{ item.stock_fmt }}</strong>{% if item.variante.unidade != 'un' %} {{ item.variante.unidade }}{% endif %}</span>
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <div class="cartao-modulo inventario-estado-vazio" role="status">
+            <div class="modulo-info">
+                <h3>Não encontrámos esse artigo</h3>
+                <p>Verifica a pesquisa ou cria o produto em Configuração.</p>
+            </div>
+        </div>
+        {% endif %}
+    </section>
+    {% endif %}
+</section>
+{% endblock %}
