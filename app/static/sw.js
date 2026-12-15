@@ -1,4 +1,4 @@
-const CACHE = 'pipe-v4';
+const CACHE = 'pipe-v5';
 const ASSETS = [
   '/',
   '/static/css/pipe.css',

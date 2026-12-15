@@ -30,7 +30,7 @@
             {{ inv.cartao_tarefa(url_for('inventario.receber'), 'Receber produtos', 'Registar a chegada de mercadoria', '↓', true) }}
             {{ inv.cartao_tarefa(url_for('inventario.entregar'), 'Entregar produtos', 'Registar uma venda ou entrega', '↑', true) }}
             {{ inv.cartao_tarefa(url_for('inventario.stock'), 'Consultar stock', 'Ver quanto temos de cada artigo', '≡') }}
-            {{ inv.cartao_tarefa(url_for('inventario.produtos'), 'Ver histórico', 'O que entrou e saiu, artigo a artigo', '◷') }}
+            {{ inv.cartao_tarefa(url_for('inventario.historico_global'), 'Ver histórico', 'O que entrou e saiu, artigo a artigo', '◷') }}
         </div>
         <p class="inventario-dica-campo">Escolhe um produto para receber, entregar ou ver o seu histórico.</p>
     </section>

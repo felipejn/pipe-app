@@ -25,7 +25,7 @@
 
     <form method="post" action="{{ url_for('inventario.receber_gravar', variante_id=variante.id) if tipo == 'entrada' else url_for('inventario.entregar_gravar', variante_id=variante.id) }}">
         {{ form.hidden_tag() }}
-        <input type="hidden" name="quantidade" value="{{ quantidade_fmt }}">
+        <input type="hidden" name="quantidade" value="{{ quantidade_input }}">
         <input type="hidden" name="motivo" value="{{ form.motivo.data }}">
         <input type="hidden" name="nota" value="{{ form.nota.data or '' }}">
         <div class="secao-acoes inventario-formulario-acoes">

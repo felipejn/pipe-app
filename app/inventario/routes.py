@@ -732,8 +732,18 @@ _ROTULO_MOTIVO['compra'] = 'Chegou uma compra'
 
 
 def _fmt_quantidade(valor):
-    """Quantidade para ecrã: sem zeros à direita (5.000 -> '5')."""
+    """Quantidade para ecrã em PT-PT, sem zeros decimais supérfluos."""
+    return format(Decimal(valor).normalize(), 'f').replace('.', ',')
+
+
+def _fmt_quantidade_input(valor):
+    """Quantidade para value de input, com ponto decimal e sem zeros finais."""
     return format(Decimal(valor).normalize(), 'f')
+
+
+@bp.app_template_filter('quantidade')
+def filtro_quantidade(valor):
+    return _fmt_quantidade(valor)
 
 
 def _normalizar_pesquisa(texto):
@@ -1127,6 +1137,7 @@ def _confirmar_operacao(tipo, variante_id):
                 produto=produto, variante=variante,
                 rotulo=_rotulo_opcao(produto, variante),
                 quantidade_fmt=_fmt_quantidade(quantidade),
+                quantidade_input=_fmt_quantidade_input(quantidade),
                 stock_fmt=_fmt_quantidade(stock),
                 novo_stock_fmt=_fmt_quantidade(novo_stock),
                 motivo_rotulo=_ROTULO_MOTIVO.get(form.motivo.data, form.motivo.data),

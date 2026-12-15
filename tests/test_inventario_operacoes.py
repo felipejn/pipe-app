@@ -220,3 +220,38 @@ def test_motivo_inadequado_a_operacao_nao_grava(app, client):
                     data={'quantidade': '1', 'motivo': 'venda', 'nota': ''})
     assert r.status_code == 200
     assert _stock(uid, v.id) == Decimal('5')
+
+
+@pytest.mark.parametrize('valor, texto, valor_input', [
+    ('2.5', '2,5', '2.5'),
+    ('5', '5', '5'),
+])
+def test_formatacao_quantidade_separa_texto_e_valor_de_input(
+        app, valor, texto, valor_input):
+    from app.inventario.routes import _fmt_quantidade, _fmt_quantidade_input
+
+    assert _fmt_quantidade(Decimal(valor)) == texto
+    assert _fmt_quantidade_input(Decimal(valor)) == valor_input
+
+
+def test_confirmacao_preserva_ponto_decimal_no_input_oculto(app, client):
+    import re
+
+    uid = _utilizador(app, 'op_conf_decimal')
+    _, v = _artigo(uid, stock='5')
+    _autenticar(client, uid)
+
+    passo = client.post(f'/inventario/receber/{v.id}',
+                        data={'quantidade': '2.5', 'motivo': 'compra', 'nota': ''})
+    assert passo.status_code == 200
+    html = passo.get_data(as_text=True)
+    assert 'Vamos receber <strong>2,5</strong>' in html
+    campo = re.search(r'name="quantidade" value="([^"]+)"', html)
+    assert campo is not None
+    assert campo.group(1) == '2.5'
+
+    r = client.post(f'/inventario/receber/{v.id}/confirmar',
+                    data={'quantidade': campo.group(1), 'motivo': 'compra', 'nota': ''},
+                    follow_redirects=True)
+    assert r.status_code == 200
+    assert _stock(uid, v.id) == Decimal('7.5')

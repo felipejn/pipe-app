@@ -2785,6 +2785,62 @@ input[type="date"] {
 .inventario-estado-stock.inventario-estado-stock_baixo { background: var(--cor-aviso-texto); color: #000; }
 .inventario-estado-stock.inventario-estado-normal { background: var(--cor-sucesso); color: var(--cor-sucesso-texto); }
 
+/* Inventário: controlos nativos alinhados com os componentes do tema. */
+.pagina-modulos button.btn-primario,
+.pagina-modulos button.btn-secundario,
+.pagina-modulos a.btn-primario,
+.pagina-modulos a.btn-secundario {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.6rem 1rem;
+    border-radius: var(--raio);
+    font: 600 1rem/1.3 var(--fonte);
+    text-decoration: none;
+}
+.pagina-modulos .form-control {
+    min-height: 44px;
+    padding: 0.6rem 0.85rem;
+    border: 1px solid var(--cor-borda);
+    border-radius: var(--raio);
+    background: var(--cor-superficie-2);
+    color: var(--cor-texto);
+    font: 1rem/1.4 var(--fonte);
+}
+.pagina-modulos .form-control:focus-visible,
+.pagina-modulos button:focus-visible,
+.pagina-modulos a.btn-primario:focus-visible,
+.pagina-modulos a.btn-secundario:focus-visible {
+    outline: 2px solid var(--cor-primaria);
+    outline-offset: 2px;
+}
+.pagina-modulos .form-control[aria-invalid="true"] { border-color: var(--cor-erro); }
+.pagina-modulos button:disabled,
+.pagina-modulos .btn-secundario[aria-disabled="true"] {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+.inv-stock-item.inv-stock-esgotado { opacity: 1; }
+.inventario-estado-stock.inventario-estado-esgotado {
+    background: var(--cor-superficie-2);
+    color: var(--cor-erro-texto);
+    border-color: var(--cor-erro);
+}
+.inventario-estado-stock.inventario-estado-stock_baixo {
+    background: var(--cor-superficie-2);
+    color: var(--cor-aviso-texto);
+    border-color: var(--cor-aviso-texto);
+}
+.inventario-estado-stock.inventario-estado-normal {
+    background: var(--cor-superficie-2);
+    color: var(--cor-sucesso-texto);
+    border-color: var(--cor-sucesso);
+}
+.inv-config-acoes > a { padding-inline: 1rem; font-weight: 600; }
+.inv-config-acoes > a.btn-secundario { color: var(--cor-texto); border-color: var(--cor-borda-hover); }
+.inv-config-acoes > a.btn-secundario:hover { border-color: var(--cor-primaria); color: var(--cor-primaria); }
+
 .nota-criar-cartao {
     background: var(--cor-superficie);
     border: 1px solid var(--cor-borda);
