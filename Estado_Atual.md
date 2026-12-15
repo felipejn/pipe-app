@@ -4,6 +4,31 @@
 
 ---
 
+## Módulo Inventário — Arquivar, Reactivar e Eliminar produtos (2026-12-15)
+
+**Concluído**
+- Arquivar, reactivar e eliminar produtos no módulo Inventário, com arquivados ocultos das pesquisas e listas do dia a dia.
+- Rotas `GET/POST /inventario/produtos/<id>/arquivar`, `/reactivar` e `/eliminar` com confirmação por página própria (sem `confirm()` nativo), CSRF, rate limit 10/min em POST e isolamento por utilizador (404 para produto alheio).
+- Arquivar permite stock > 0 e mostra o stock restante na confirmação; o estado das variantes é preservado (não há arquivo em massa — o estado do produto governa).
+- `tem_movimentos_produto()` para a UI decidir entre Arquivar e Eliminar; eliminar só aparece sem movimentos, com confirmação de eliminação permanente.
+- Listagem de produtos mostra apenas activos por defeito; arquivados só com filtro explícito e badge “Arquivado” visível.
+- Badge “Arquivado” no Histórico Global; movimentos de produtos arquivados mantêm-se visíveis; seleções de produto/variante omitem arquivados.
+- Arquivados excluídos de Receber, Entregar, Stock (todos os filtros), contagens do Início e seleções do Histórico; movimentos bloqueados para produto arquivado (UI e serviço).
+- Variantes de produto arquivado ficam em leitura (sem editar/arquivar/reactivar/registar movimento).
+- Nenhuma alteração de esquema nem migração.
+
+**Testes**
+- Suite do Inventário: **474 passed, 0 failed**; `git diff --check` limpo.
+- Novos testes em `tests/test_inventario_produtos_arquivo.py`, `tests/test_inventario_produto_acoes_routes.py`, `tests/test_inventario_arquivados_exclusao.py` e actualizações em `tests/test_inventario_historico_global.py`, `tests/test_inventario_routes.py`, `tests/test_inventario_services.py`, `tests/test_inventario_variantes_form.py`.
+
+**Estado de publicação**
+- Implementação local na branch `feature/inventario-arquivar-produtos` (9 commits); pendente de push para o remoto `origin`.
+- Não há alteração de esquema nem migração.
+- **Home server:** antes de actualizar, preservar a imagem actual com `docker tag pipe:web pipe:web-20261215-pre-deploy`; confirmar o clone/remoto no servidor, actualizar o checkout com `git pull` e reconstruir com `docker compose up -d --build pipe`; confirmar com `docker compose ps` e logs.
+- **Rollback:** repor o commit anterior aprovado no checkout e reapontar a imagem anterior etiquetada (`docker tag pipe:web-20261215-pre-deploy pipe:web`), recriando sem rebuild com `docker compose up -d --no-deps --force-recreate pipe`. Não há migrações a reverter.
+
+---
+
 ## Módulo Inventário — refactor do frontend (Lotes A, B e C) (2026-12-15)
 
 **Concluído**

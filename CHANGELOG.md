@@ -8,6 +8,28 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 > **Correcção:** a migration `99dac0140595` da fundação do Inventário já está aplicada em produção e é a revisão actual. As referências abaixo a “continua por aplicar em produção” descrevem o estado à data de cada versão e estão supersedidas por esta nota.
 
+## [v1.8.65] — 2026-12-15
+Arquivar, Reactivar e Eliminar produtos no módulo Inventário.
+
+**Adicionado**
+- Rotas `GET/POST /inventario/produtos/<id>/arquivar`, `/reactivar` e `/eliminar` com confirmação por página própria, CSRF, rate limit 10/min em POST e isolamento por utilizador (404 para produto alheio).
+- `tem_movimentos_produto()` nos serviços; eliminar só aparece sem movimentos; confirmação de eliminação permanente.
+- Arquivar permite stock > 0 e mostra o stock restante; variantes mantêm o estado (estado do produto governa, sem arquivo em massa).
+- Listagem de produtos activa por defeito; arquivados só com filtro explícito e badge “Arquivado”.
+- Badge “Arquivado” no Histórico Global; movimentos de produtos arquivados mantêm-se visíveis.
+- Arquivados excluídos de Receber, Entregar, Stock (todos os filtros), contagens do Início e seleções do Histórico; movimentos bloqueados para produto arquivado.
+- Variantes de produto arquivado em leitura (sem editar/arquivar/reactivar/registar movimento).
+- Testes: `tests/test_inventario_produtos_arquivo.py`, `tests/test_inventario_produto_acoes_routes.py`, `tests/test_inventario_arquivados_exclusao.py` novos; actualizações em `tests/test_inventario_historico_global.py`, `tests/test_inventario_routes.py`, `tests/test_inventario_services.py` e `tests/test_inventario_variantes_form.py`.
+
+**Validação**
+- Suite do Inventário: **474 passed, 0 failed**; `git diff --check` limpo.
+
+**Notas de deploy**
+- Sem alterações de esquema nem migração.
+- Home server: `docker tag pipe:web pipe:web-20261215-pre-deploy`; `git pull`; `docker compose up -d --build pipe`.
+- Rollback: repor o commit anterior aprovado e reapontar a imagem anterior; `docker compose up -d --no-deps --force-recreate pipe`.
+- PythonAnywhere: `git pull` + Reload da aplicação web.
+
 ## [v1.8.64] — 2026-12-15
 Concluído o refactor do frontend do Inventário (Lotes A, B e C).
 
