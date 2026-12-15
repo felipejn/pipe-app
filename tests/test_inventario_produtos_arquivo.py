@@ -42,6 +42,13 @@ def test_arquivar_produto_preserva_estado_das_variantes(contexto):
         assert guardada.ativo is True
         assert guardada.arquivada is False
 
+    services.reactivar_produto(uid, produto.id)
+    with app.app_context():
+        reactivado = db.session.get(InventarioProduto, produto.id)
+        guardada = db.session.get(InventarioVariante, variante.id)
+        assert reactivado.ativo is True and reactivado.arquivado is False
+        assert guardada.ativo is True and guardada.arquivada is False
+
 
 def test_eliminar_produto_com_historico_arquiva_so_o_produto(contexto):
     app, uid, _ = contexto

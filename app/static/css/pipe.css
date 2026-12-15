@@ -2682,6 +2682,12 @@ input[type="date"] {
 .inventario-detalhe-descricao dd { white-space: pre-wrap; overflow-wrap: anywhere; }
 .inventario-detalhe-acoes { display: flex; flex-direction: column; gap: 0.6rem; }
 .inventario-detalhe-acoes > * { padding: 0.6rem 1rem; }
+.inventario-detalhe-acoes > p.inventario-dica-campo {
+    display: block;
+    padding: 0;
+    color: var(--cor-texto-suave);
+    text-align: left;
+}
 
 @media (min-width: 480px) {
     .inventario-cabecalho-acoes { flex: 0 1 auto; flex-direction: row; flex-wrap: wrap; }
