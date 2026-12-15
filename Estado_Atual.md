@@ -20,6 +20,7 @@
 **Testes**
 - Suite do Inventário: **474 passed, 0 failed**; `git diff --check` limpo.
 - Novos testes em `tests/test_inventario_produtos_arquivo.py`, `tests/test_inventario_produto_acoes_routes.py`, `tests/test_inventario_arquivados_exclusao.py` e actualizações em `tests/test_inventario_historico_global.py`, `tests/test_inventario_routes.py`, `tests/test_inventario_services.py`, `tests/test_inventario_variantes_form.py`.
+- Remoção do `autofocus` do input de busca do Stock (`app/templates/inventario/stock.html`), para não abrir o teclado automaticamente no telemóvel ao carregar a página.
 
 **Estado de publicação**
 - Branch `feature/inventario-arquivar-produtos` publicada no remoto `origin` (com upstream) e implantada no home server.
