@@ -1,4 +1,33 @@
 {% extends "base.html" %}
+
+{% macro origem_rotulo(origem) -%}
+{%- if origem == 'variante' -%}Próprio{%- elif origem == 'produto' -%}Herdado{%- else -%}—{%- endif -%}
+{%- endmacro %}
+
+{% macro origem_titulo(origem) -%}
+{%- if origem == 'variante' -%}Próprio da variante{%- elif origem == 'produto' -%}Herdado do produto{%- else -%}Não definido{%- endif -%}
+{%- endmacro %}
+
+{% macro acoes_variante(produto, variante, item) %}
+<div class="inv-variante-acoes">
+    {% if produto.ativo and not produto.arquivado and variante.ativo and not variante.arquivada %}
+    <a class="btn-secundario btn-pequeno" href="{{ url_for('inventario.movimento_regista', variante_id=variante.id) }}">Registar movimento</a>
+    {% endif %}
+    {% if variante.arquivada %}
+    <form method="post" action="{{ url_for('inventario.variante_reactivar', variante_id=variante.id) }}" class="acao-inlinia" onsubmit="return confirm('Tem a certeza que pretende reactivar esta variante?')">
+        {{ csrf_token() }}
+        <button class="btn-secundario btn-pequeno" type="submit">Reactivar</button>
+    </form>
+    {% else %}
+    <a class="btn-secundario btn-pequeno" href="{{ url_for('inventario.variante_editar', variante_id=variante.id) }}">Editar</a>
+    <form method="post" action="{{ url_for('inventario.variante_arquivar', variante_id=variante.id) }}" class="acao-inlinia" onsubmit="return confirm('Tem a certeza que pretende arquivar esta variante?')">
+        {{ csrf_token() }}
+        <button class="btn-secundario btn-pequeno btn-acao-arquivar" type="submit">Arquivar</button>
+    </form>
+    {% endif %}
+</div>
+{% endmacro %}
+
 {% block titulo %}{{ produto.nome }} — Variantes — Inventário{% endblock %}
 
 {% block conteudo %}
@@ -51,7 +80,7 @@
                 {% for item in variantes %}
                 {% set variante = item.variante %}
                 <tr>
-                    <td>{{ variante.sku }}</td>
+                    <td><span class="inventario-sku">{{ variante.sku }}</span></td>
                     <td>{{ variante.tamanho or '—' }}</td>
                     <td>{{ variante.cor or '—' }}</td>
                     <td>{% if item.stock is not none %}{{ item.stock | quantidade }} {{ variante.unidade }}{% else %}—{% endif %}</td>
@@ -65,8 +94,8 @@
                         {% if item.custo_efetivo is not none %}
                             {{ item.custo_efetivo | valor(4) }} €
                             <span class="inventario-origem-valor"
-                                  title="{% if item.origem_custo == 'variante' %}Próprio da variante{% elif item.origem_custo == 'produto' %}Herdado do produto{% else %}Não definido{% endif %}">
-                                {% if item.origem_custo == 'variante' %}Próprio{% elif item.origem_custo == 'produto' %}Herdado{% else %}—{% endif %}
+                                  title="{{ origem_titulo(item.origem_custo) }}">
+                                {{ origem_rotulo(item.origem_custo) }}
                             </span>
                         {% else %}
                             Não definido
@@ -76,8 +105,8 @@
                         {% if item.preco_efetivo is not none %}
                             {{ item.preco_efetivo | valor(2) }} €
                             <span class="inventario-origem-valor"
-                                  title="{% if item.origem_preco == 'variante' %}Próprio da variante{% elif item.origem_preco == 'produto' %}Herdado do produto{% else %}Não definido{% endif %}">
-                                {% if item.origem_preco == 'variante' %}Próprio{% elif item.origem_preco == 'produto' %}Herdado{% else %}—{% endif %}
+                                  title="{{ origem_titulo(item.origem_preco) }}">
+                                {{ origem_rotulo(item.origem_preco) }}
                             </span>
                         {% else %}
                             Não definido
@@ -87,27 +116,87 @@
                         <a class="btn-secundario btn-pequeno" href="{{ url_for('inventario.movimentos_historico', variante_id=variante.id) }}">Ver histórico</a>
                     </td>
                     <td>
-                        {% if produto.ativo and not produto.arquivado and variante.ativo and not variante.arquivada %}
-                        <a class="btn-secundario btn-pequeno" href="{{ url_for('inventario.movimento_regista', variante_id=variante.id) }}">Registar movimento</a>
-                        {% endif %}
-                        {% if variante.arquivada %}
-                        <form method="post" action="{{ url_for('inventario.variante_reactivar', variante_id=variante.id) }}" class="acao-inlinia" onsubmit="return confirm('Tem a certeza que pretende reactivar esta variante?')">
-                            {{ csrf_token() }}
-                            <button class="btn-secundario btn-pequeno" type="submit">Reactivar</button>
-                        </form>
-                        {% else %}
-                        <a class="btn-secundario btn-pequeno" href="{{ url_for('inventario.variante_editar', variante_id=variante.id) }}">Editar</a>
-                        <form method="post" action="{{ url_for('inventario.variante_arquivar', variante_id=variante.id) }}" class="acao-inlinia" onsubmit="return confirm('Tem a certeza que pretende arquivar esta variante?')">
-                            {{ csrf_token() }}
-                            <button class="btn-secundario btn-pequeno btn-acao-arquivar" type="submit">Arquivar</button>
-                        </form>
-                        {% endif %}
+                        {{ acoes_variante(produto, variante, item) }}
                     </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
+
+    <ul class="inventario-variantes-cartoes" aria-label="Variantes em cartões">
+        {% for item in variantes %}
+        {% set variante = item.variante %}
+        <li class="inventario-variante-cartao">
+            <header class="inv-variante-cartao-cabecalho">
+                <div>
+                    <h3 class="inv-variante-nome">
+                        {% if variante.tamanho or variante.cor %}
+                            {% if variante.tamanho %}{{ variante.tamanho }}{% endif %}
+                            {% if variante.tamanho and variante.cor %} · {% endif %}
+                            {% if variante.cor %}{{ variante.cor }}{% endif %}
+                        {% else %}
+                            Variante
+                        {% endif %}
+                    </h3>
+                    <p class="inv-variante-sku">SKU <span class="inventario-sku">{{ variante.sku }}</span></p>
+                </div>
+                <span class="inventario-estado-stock inventario-estado-{{ item.estado_stock }}"
+                      aria-label="Estado de stock: {{ item.estado_stock }}">
+                    {{ item.estado_stock.replace('_', ' ') | title }}
+                </span>
+            </header>
+            <dl class="inv-variante-dados">
+                <div class="inv-variante-stock">
+                    <dt>Stock</dt>
+                    <dd>
+                        {% if item.stock is not none %}
+                        <strong>{{ item.stock | quantidade }}</strong>{% if variante.unidade != 'un' %} {{ variante.unidade }}{% endif %}
+                        {% else %}—{% endif %}
+                    </dd>
+                </div>
+                {% if item.custo_efetivo is not none %}
+                <div>
+                    <dt>Custo efetivo</dt>
+                    <dd>
+                        {{ item.custo_efetivo | valor(4) }} €
+                        <span class="inventario-origem-valor"
+                              title="{{ origem_titulo(item.origem_custo) }}">{{ origem_rotulo(item.origem_custo) }}</span>
+                    </dd>
+                </div>
+                {% endif %}
+                {% if item.preco_efetivo is not none %}
+                <div>
+                    <dt>Preço efetivo</dt>
+                    <dd>
+                        {{ item.preco_efetivo | valor(2) }} €
+                        <span class="inventario-origem-valor"
+                              title="{{ origem_titulo(item.origem_preco) }}">{{ origem_rotulo(item.origem_preco) }}</span>
+                    </dd>
+                </div>
+                {% endif %}
+            </dl>
+            <div class="inv-variante-acoes">
+                <a class="btn-secundario btn-pequeno" href="{{ url_for('inventario.movimentos_historico', variante_id=variante.id) }}">Ver histórico</a>
+                {% if produto.ativo and not produto.arquivado and variante.ativo and not variante.arquivada %}
+                <a class="btn-secundario btn-pequeno" href="{{ url_for('inventario.movimento_regista', variante_id=variante.id) }}">Registar movimento</a>
+                {% endif %}
+                {% if variante.arquivada %}
+                <form method="post" action="{{ url_for('inventario.variante_reactivar', variante_id=variante.id) }}" class="acao-inlinia" onsubmit="return confirm('Tem a certeza que pretende reactivar esta variante?')">
+                    {{ csrf_token() }}
+                    <button class="btn-secundario btn-pequeno" type="submit">Reactivar</button>
+                </form>
+                {% else %}
+                <a class="btn-secundario btn-pequeno" href="{{ url_for('inventario.variante_editar', variante_id=variante.id) }}">Editar</a>
+                <form method="post" action="{{ url_for('inventario.variante_arquivar', variante_id=variante.id) }}" class="acao-inlinia" onsubmit="return confirm('Tem a certeza que pretende arquivar esta variante?')">
+                    {{ csrf_token() }}
+                    <button class="btn-secundario btn-pequeno btn-acao-arquivar" type="submit">Arquivar</button>
+                </form>
+                {% endif %}
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
     {% elif filtros_ativos %}
     <div class="cartao-modulo inventario-estado-vazio" role="status">
         <div class="modulo-info">

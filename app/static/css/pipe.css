@@ -2841,6 +2841,98 @@ input[type="date"] {
 .inv-config-acoes > a.btn-secundario { color: var(--cor-texto); border-color: var(--cor-borda-hover); }
 .inv-config-acoes > a.btn-secundario:hover { border-color: var(--cor-primaria); color: var(--cor-primaria); }
 
+/* Inventário: listagem de variantes em cartões e navegação inferior mobile. */
+.inventario-sku { white-space: nowrap; }
+.inventario-variantes-cartoes,
+.inv-nav-mobile { display: none; }
+.inv-variante-acoes { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.inv-variante-acoes .acao-inlinia { display: inline-flex; margin: 0; }
+
+@media (max-width: 699px) {
+    .inv-nav { display: none; }
+    .inv-nav-mobile {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.25rem;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 100;
+        padding: 0.35rem 0.5rem calc(0.35rem + env(safe-area-inset-bottom));
+        background: var(--cor-superficie);
+        border-top: 1px solid var(--cor-borda);
+    }
+    .inv-nav-mobile-link {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.15rem;
+        min-height: 48px;
+        padding: 0.35rem 0.2rem;
+        border-radius: var(--raio-sm);
+        color: var(--cor-texto-suave);
+        font-size: 0.76rem;
+        font-weight: 600;
+        line-height: 1.1;
+        text-decoration: none;
+    }
+    .inv-nav-mobile-link.activo {
+        background: var(--cor-superficie-2);
+        color: var(--cor-primaria);
+    }
+    .inv-nav-mobile-link:focus-visible {
+        outline: 2px solid var(--cor-primaria);
+        outline-offset: 2px;
+    }
+    .inv-nav-mobile-simbolo { font-size: 1.05rem; line-height: 1; }
+    body:has(.inv-nav-mobile) {
+        padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    }
+
+    .inventario-variantes-tabela-wrap { display: none; }
+    .inventario-variantes-cartoes {
+        display: grid;
+        gap: 0.75rem;
+        margin: 1rem 0 0;
+        padding: 0;
+        list-style: none;
+    }
+    .inventario-variante-cartao {
+        display: grid;
+        gap: 0.75rem;
+        min-width: 0;
+        padding: 1rem;
+        background: var(--cor-superficie);
+        border: 1px solid var(--cor-borda);
+        border-radius: var(--raio);
+    }
+    .inv-variante-cartao-cabecalho {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.75rem;
+    }
+    .inv-variante-nome { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+    .inv-variante-sku { margin: 0.25rem 0 0; color: var(--cor-texto-suave); font-size: 0.85rem; }
+    .inv-variante-dados {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 0.75rem;
+        margin: 0;
+    }
+    .inv-variante-dados > div { min-width: 0; }
+    .inv-variante-dados dt { margin-bottom: 0.2rem; color: var(--cor-texto-suave); font-size: 0.78rem; }
+    .inv-variante-dados dd { margin: 0; color: var(--cor-texto); overflow-wrap: anywhere; }
+    .inv-variante-stock dd { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+    .inv-variante-acoes > * { flex: 1 1 140px; }
+    .inv-variante-acoes .acao-inlinia { display: flex; }
+    .inv-variante-acoes button.btn-pequeno,
+    .inv-variante-acoes a.btn-pequeno { width: 100%; min-height: 44px; }
+}
+
 .nota-criar-cartao {
     background: var(--cor-superficie);
     border: 1px solid var(--cor-borda);
