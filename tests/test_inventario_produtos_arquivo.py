@@ -83,3 +83,19 @@ def test_historico_global_expoe_produto_arquivado(contexto):
 
     assert resultado['total'] == 1
     assert resultado['itens'][0].produto_arquivado is True
+
+
+def test_movimentos_e_correcoes_bloqueados_para_produto_arquivado(contexto):
+    _, uid, _ = contexto
+    produto = _produto(uid)
+    variante = services.criar_variante(uid, produto.id, sku=None)
+    services.registar_entrada(uid, variante.id, Decimal('1'), motivo='compra')
+    services.arquivar_produto(uid, produto.id)
+
+    with pytest.raises(services.ValidacaoInventario):
+        services.registar_entrada(uid, variante.id, Decimal('1'), motivo='compra')
+    with pytest.raises(services.ValidacaoInventario):
+        services.registar_saida(uid, variante.id, Decimal('1'), motivo='venda')
+    with pytest.raises(services.ValidacaoInventario):
+        services.corrigir_stock_para(
+            uid, variante.id, Decimal('5'), Decimal('1'))
