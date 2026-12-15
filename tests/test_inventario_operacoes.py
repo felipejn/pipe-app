@@ -255,3 +255,11 @@ def test_confirmacao_preserva_ponto_decimal_no_input_oculto(app, client):
                     follow_redirects=True)
     assert r.status_code == 200
     assert _stock(uid, v.id) == Decimal('7.5')
+
+
+def test_formularios_de_quantidade_nao_convertem_valor_para_virgula():
+    from pathlib import Path
+
+    for nome in ('operacao_form.html', 'correcao_form.html'):
+        template = Path('app/templates/inventario', nome).read_text()
+        assert "replace('.', ',')" not in template

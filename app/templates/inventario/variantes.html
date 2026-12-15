@@ -54,7 +54,7 @@
                     <td>{{ variante.sku }}</td>
                     <td>{{ variante.tamanho or '—' }}</td>
                     <td>{{ variante.cor or '—' }}</td>
-                    <td>{% if item.stock is not none %}{{ '{:.3f}'.format(item.stock) }} {{ variante.unidade }}{% else %}—{% endif %}</td>
+                    <td>{% if item.stock is not none %}{{ item.stock | quantidade }} {{ variante.unidade }}{% else %}—{% endif %}</td>
                     <td>
                         <span class="inventario-estado-stock inventario-estado-{{ item.estado_stock }}"
                               aria-label="Estado de stock: {{ item.estado_stock }}">
@@ -63,7 +63,7 @@
                     </td>
                     <td>
                         {% if item.custo_efetivo is not none %}
-                            {{ '{:.4f}'.format(item.custo_efetivo) }} €
+                            {{ item.custo_efetivo | valor(4) }} €
                             <span class="inventario-origem-valor"
                                   title="{% if item.origem_custo == 'variante' %}Próprio da variante{% elif item.origem_custo == 'produto' %}Herdado do produto{% else %}Não definido{% endif %}">
                                 {% if item.origem_custo == 'variante' %}Próprio{% elif item.origem_custo == 'produto' %}Herdado{% else %}—{% endif %}
@@ -74,7 +74,7 @@
                     </td>
                     <td>
                         {% if item.preco_efetivo is not none %}
-                            {{ '{:.2f}'.format(item.preco_efetivo) }} €
+                            {{ item.preco_efetivo | valor(2) }} €
                             <span class="inventario-origem-valor"
                                   title="{% if item.origem_preco == 'variante' %}Próprio da variante{% elif item.origem_preco == 'produto' %}Herdado do produto{% else %}Não definido{% endif %}">
                                 {% if item.origem_preco == 'variante' %}Próprio{% elif item.origem_preco == 'produto' %}Herdado{% else %}—{% endif %}

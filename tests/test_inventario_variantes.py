@@ -125,13 +125,13 @@ def test_listagem_variantes_apresenta_dados(app, client):
     assert 'Azul' in html
     assert 'Verde' in html
     assert 'un' in html
-    # v1 tem custo/preço próprios
-    assert '6.0000' in html
-    assert '15.00' in html
+    # v1 tem custo/preço próprios (formatação PT-PT)
+    assert '6,0000' in html
+    assert '15,00' in html
     assert 'Próprio' in html
     # v2 herda do produto
-    assert '5.0000' in html
-    assert '12.00' in html
+    assert '5,0000' in html
+    assert '12,00' in html
     assert 'Herdado' in html
     assert b'Gerir variantes' not in resposta.data
 
@@ -314,18 +314,19 @@ def test_listagem_variantes_formatacao_decimal(app, client):
     resposta = client.get(f'/inventario/produtos/{produto.id}/variantes')
     html = resposta.get_data(as_text=True)
 
-    # Stock com 3 casas fixas
-    assert '0.000' in html
-    assert '12.500' in html
-    assert '1234.567' in html
-    # Custo com 4 casas fixas
-    assert '0.0000' in html
-    assert '12.5000' in html
-    assert '1234.5678' in html
-    # Preço com 2 casas fixas
-    assert '0.00' in html
-    assert '12.50' in html
-    assert '1234.56' in html
+    # Quantidades em PT-PT, sem zeros decimais supérfluos
+    assert '0 un' in html
+    assert '12,5 un' in html
+    assert '1234,567 un' in html
+    assert '12.500' not in html
+    # Custo com 4 casas fixas e vírgula decimal
+    assert '0,0000' in html
+    assert '12,5000' in html
+    assert '1234,5678' in html
+    # Preço com 2 casas fixas e vírgula decimal
+    assert '0,00' in html
+    assert '12,50' in html
+    assert '1234,56' in html
 
 
 # ── Ausência de consultas N+1 ─────────────────────────────────────────────
@@ -413,8 +414,8 @@ def test_listagem_variantes_arquivada_apresenta_stock_custo_preco(app, client):
     html = resposta.get_data(as_text=True)
 
     assert 'V-ARQ-DADOS' in html
-    assert '5.000' in html  # stock
-    assert '7.0000' in html  # custo próprio
-    assert '15.00' in html  # preço próprio
+    assert '5 un' in html  # stock (sem casas supérfluas)
+    assert '7,0000' in html  # custo próprio
+    assert '15,00' in html  # preço próprio
     assert 'Próprio' in html
     assert 'Reactivar' in html

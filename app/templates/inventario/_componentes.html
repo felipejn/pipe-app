@@ -50,7 +50,7 @@
     </td>
     <td>{{ {'entrada': 'Entrada de stock', 'saida': 'Saída de stock', 'ajuste': 'Ajuste de contagem'}[mov.tipo] }}</td>
     <td>{{ {'aumentar': 'Aumenta', 'diminuir': 'Diminui'}.get(mov.sentido, '—') }}</td>
-    <td>{{ '{:.3f}'.format(mov.quantidade).replace('.', ',') }} {{ mov.unidade }}</td>
+    <td>{{ mov.quantidade | quantidade }} {{ mov.unidade }}</td>
     <td>{{ mov.motivo | title }}</td>
     <td>{{ mov.nota or '—' }}</td>
 </tr>

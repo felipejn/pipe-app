@@ -407,9 +407,11 @@ def test_get_historico_apresenta_movimentos_e_stock_atual(app, client):
     resposta = client.get(f'/inventario/variantes/{variante_id}/movimentos/historico')
     assert resposta.status_code == 200
     html = resposta.get_data(as_text=True)
-    assert '2.000' in html
-    assert '1.000' in html
-    assert '0.500' in html
+    assert '2 un' in html
+    assert '1 un' in html
+    assert '0,5 un' in html
+    assert '2.000' not in html
+    assert '0.500' not in html
     assert 'Compra' in html
     assert 'Venda' in html
     assert 'Contagem' in html

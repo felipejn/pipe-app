@@ -67,7 +67,7 @@
             var entrada = document.getElementById('quantidade');
             var valor = parseFloat((entrada.value || '0').replace(',', '.')) || 0;
             valor = Math.max(0, valor + parseInt(botao.dataset.passo, 10));
-            entrada.value = Number.isInteger(valor) ? String(valor) : String(valor).replace('.', ',');
+            entrada.value = String(valor);
             entrada.focus();
         });
     });

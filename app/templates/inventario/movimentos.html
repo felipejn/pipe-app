@@ -27,7 +27,7 @@
             <h2>Stock atual</h2>
             <p class="inventario-stock-valor">
                 {% if stock_atual is not none %}
-                    {{ '{:.3f}'.format(stock_atual) }} {{ variante.unidade }}
+                    {{ stock_atual | quantidade }} {{ variante.unidade }}
                 {% else %}
                     — {{ variante.unidade }}
                 {% endif %}
@@ -102,7 +102,7 @@
                     <td>{{ movimento.data_movimento.strftime('%d/%m/%Y %H:%M') if movimento.data_movimento else '—' }}</td>
                     <td>{{ movimento.tipo | title }}</td>
                     <td>{{ movimento.sentido | title if movimento.sentido else '—' }}</td>
-                    <td>{{ '{:.3f}'.format(movimento.quantidade) }} {{ variante.unidade }}</td>
+                    <td>{{ movimento.quantidade | quantidade }} {{ variante.unidade }}</td>
                     <td>{{ movimento.motivo | title }}</td>
                     <td>{{ movimento.nota or '—' }}</td>
                 </tr>

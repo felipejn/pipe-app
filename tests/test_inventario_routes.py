@@ -943,7 +943,7 @@ def test_templates_produto_form_detalhe_e_listagem_renderizam_ligacoes(
     assert b'12.3456' in editar.data and b'24.90' in editar.data
     assert b'Bota de caminhada' in detalhe.data
     assert 'Calçado'.encode() in detalhe.data
-    assert b'12.3456' in detalhe.data and b'24.90' in detalhe.data
+    assert b'12,3456' in detalhe.data and b'24,90' in detalhe.data
     marcador_navegacao_activa = b'class="btn-filtro activo"'
     assert marcador_navegacao_activa in novo.data
     assert marcador_navegacao_activa in editar.data

@@ -741,9 +741,19 @@ def _fmt_quantidade_input(valor):
     return format(Decimal(valor).normalize(), 'f')
 
 
+def _fmt_valor(valor, casas=2):
+    """Valor monetário para ecrã em PT-PT, com casas fixas e vírgula decimal."""
+    return format(Decimal(valor), f'.{casas}f').replace('.', ',')
+
+
 @bp.app_template_filter('quantidade')
 def filtro_quantidade(valor):
     return _fmt_quantidade(valor)
+
+
+@bp.app_template_filter('valor')
+def filtro_valor(valor, casas=2):
+    return _fmt_valor(valor, casas)
 
 
 def _normalizar_pesquisa(texto):
