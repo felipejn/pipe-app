@@ -165,3 +165,23 @@ def test_post_de_operacao_nao_regista_movimento_para_arquivado(app, client, rota
     with app.app_context():
         assert db.session.query(InventarioMovimento).filter_by(
             user_id=uid).count() == 1
+
+
+def test_variantes_de_produto_arquivado_ficam_sem_acoes_de_gestao(app, client):
+    uid = _utilizador(app, 'variantes_arquivado')
+    produto, variante = _produto_com_variante(
+        uid, 'Produto arquivado', 'ARQ-VAR', stock='2')
+    services.arquivar_produto(uid, produto.id)
+    _autenticar(client, uid)
+
+    html = client.get(
+        f'/inventario/produtos/{produto.id}/variantes').get_data(as_text=True)
+
+    assert 'Ver histórico' in html
+    assert 'Nova variante' not in html
+    assert 'Variantes em lote' not in html
+    assert 'Registar movimento' not in html
+    assert '>Editar</a>' not in html
+    assert '>Arquivar</button>' not in html
+    assert '>Reactivar</button>' not in html
+    assert 'Reactiva o produto para gerir as variantes.' in html

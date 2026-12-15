@@ -10,7 +10,8 @@
 
 {% macro acoes_variante(produto, variante, item) %}
 <div class="inv-variante-acoes">
-    {% if produto.ativo and not produto.arquivado and variante.ativo and not variante.arquivada %}
+    {% if produto.ativo and not produto.arquivado %}
+    {% if variante.ativo and not variante.arquivada %}
     <a class="btn-secundario btn-pequeno" href="{{ url_for('inventario.movimento_regista', variante_id=variante.id) }}">Registar movimento</a>
     {% endif %}
     {% if variante.arquivada %}
@@ -25,6 +26,9 @@
         <button class="btn-secundario btn-pequeno btn-acao-arquivar" type="submit">Arquivar</button>
     </form>
     {% endif %}
+    {% else %}
+    <p class="inventario-dica-campo">Reactiva o produto para gerir as variantes.</p>
+    {% endif %}
 </div>
 {% endmacro %}
 
@@ -38,8 +42,10 @@
             <p class="subtitulo">Variantes do produto</p>
             <h1 class="inventario-titulo-produto">{{ produto.nome }}</h1>
         </div>
+        {% if produto.ativo and not produto.arquivado %}
         <a class="btn-primario" href="{{ url_for('inventario.variante_nova', produto_id=produto.id, estado=request.args.get('estado', 'todos')) }}">Nova variante</a>
         <a class="btn-secundario" href="{{ url_for('inventario.variantes_lote', produto_id=produto.id, estado=request.args.get('estado', 'todos')) }}">Variantes em lote</a>
+        {% endif %}
         <a class="btn-secundario" href="{{ url_for('inventario.produto_detalhe', produto_id=produto.id) }}">Voltar ao produto</a>
     </header>
 
@@ -178,7 +184,8 @@
             </dl>
             <div class="inv-variante-acoes">
                 <a class="btn-secundario btn-pequeno" href="{{ url_for('inventario.movimentos_historico', variante_id=variante.id) }}">Ver histórico</a>
-                {% if produto.ativo and not produto.arquivado and variante.ativo and not variante.arquivada %}
+                {% if produto.ativo and not produto.arquivado %}
+                {% if variante.ativo and not variante.arquivada %}
                 <a class="btn-secundario btn-pequeno" href="{{ url_for('inventario.movimento_regista', variante_id=variante.id) }}">Registar movimento</a>
                 {% endif %}
                 {% if variante.arquivada %}
@@ -192,6 +199,9 @@
                     {{ csrf_token() }}
                     <button class="btn-secundario btn-pequeno btn-acao-arquivar" type="submit">Arquivar</button>
                 </form>
+                {% endif %}
+                {% else %}
+                <p class="inventario-dica-campo">Reactiva o produto para gerir as variantes.</p>
                 {% endif %}
             </div>
         </li>
