@@ -4,6 +4,31 @@
 
 ---
 
+## Refatoração de apresentação: Tarefas Agendadas (listagem e detalhe) (2026-12-16)
+
+**Concluído**
+- Refatoração de apresentação (apenas templates, CSS e JS de apresentação) das páginas `/admin/tarefas-agendadas` (listagem) e `/admin/tarefas-agendadas/<task_id>` (detalhe). Zero alteração a backend, rotas, serviços, modelos, permissões ou contratos de formulário (CSRF, campos ocultos, `versao_esperada`, motivos obrigatórios, nomes de campos, métodos HTTP, destinos).
+- Listagem: cada linha identifica a tarefa pelo nome legível + identificador técnico secundário; categorias mapeadas com acento (Sistema, Negócio, Notificações, fallback para o original); agendamento legível em PT-PT (dias por extenso, intervalos só quando exatos, cron como fallback); próximo estado + data/hora separados; badges de autorização e estado operacional coerentes nos dois temas; avisos de tarefa do sistema como badge + nota única por página (não repetida por linha); ações agrupadas sem sobreposição nem quebras indevidas, área de toque adequada; `confirm()` preservado; CSRF, campos `motivo` e `versao_esperada` inalterados.
+- Detalhe: título com o nome legível; identificador técnico apresentado de forma secundária (sem linhas redundantes "Tarefa"/"Nome"); pares rótulo/valor consistentes (`.campo-info`) com separadores uniformes; badges para autorização, estado operacional, estado do agendamento e Activa; versão apresentada de forma discreta; secção "Alterar autorização" com blocos claramente separados por ação (cada qual com seu campo motivo, texto curto a explicar o efeito e estilo coerente com a gravidade); formulários continuam independentes (não fundidos, campo de motivo não partilhado); "Voltar à listagem" fora do bloco de ações destrutivas, com espaçamento próprio; histórico de auditoria com colunas dimensionadas, textos longos a quebrar sem partir o layout, estado vazio claro, resultado/estados como badges.
+- CSS (`app/static/css/pipe.css`): corrigidas larguras de coluna da tabela (7 colunas, soma 100% — corrigiu a sobreposição de cabeçalhos e ações); badges, `.btn-perigo`, `.campo-info-*`, `.bloco-acao`, `.navegacao-voltar`, `.nota-sistema-pagina`, `.proxima-data`; cartões empilhados em mobile (≤640 px) reutilizando o padrão existente; tabela de auditoria responsiva. Sem cores novas; apenas custom properties existentes.
+- `app/admin/tarefas_agendadas.py`: acrescento apenas chaves de contexto somente-leitura (`agendamento_tipo`, `agendamento_parametros`) nas views `listar` e `detalhe`; filtro Jinja2 `zero2` para formatação com 2 dígitos. Nenhuma chave existente alterada ou removida; nada muda em serviços, modelos, rotas, permissões ou contratos.
+- `app/static/sw.js`: cache `pipe-v7` → `pipe-v8`; `app/templates/base.html`: cache-buster CSS `?v=11` → `?v=12`.
+- Página de configuração (`/configurar`) não alterada neste passo; não introduzidos conflitos de grafia com ela (mantido "efetiva" onde já existe; novo texto evita "efetiva", usando "em vigor").
+
+**Validação**
+- `tests/test_tarefas_agendadas.py`: **69 passed, 0 failed** (63 originais + 6 novos de regressão: nome legível na listagem, categoria acentuada, badges de estado, nome legível no título do detalhe, CSRF+motivo nos formulários de detalhe, versão discreta).
+- `git diff --check` limpo.
+- Suíte completa do projecto: 1554 passed, 26 failed (preexistentes em `test_assistente_combustiveis.py` e `test_convites_email.py`, verificadas com `git stash` no commit base; não relacionadas a este trabalho), 1 skipped.
+- Inspeção de HTML gerado com fixtures (tarefa de sistema, histórico vazio, histórico com motivos longos): todos os elementos-chave validados.
+
+**Estado de publicação e deploy**
+- Alterações locais, não publicadas (pendentes de commit e push).
+- Sem alteração de esquema nem migração.
+- Home server: `git pull`; `docker compose up -d --build pipe` (apenas o serviço `pipe`; o worker não precisa de rebuild). O cache-buster do CSS (`v=12`) e a nova versão do service worker (`pipe-v8`) garantem que os clientes recebem os novos ficheiros.
+- **Pendente:** validação visual real em browser (360/768/1280 px, tema claro e escuro) com dados reais no home server — não executada por ausência de browser headless neste ambiente.
+
+---
+
 ## Ativação das tasks programadas do Task Scheduler (2026-12-16)
 
 **Concluído**

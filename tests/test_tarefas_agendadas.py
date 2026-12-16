@@ -144,7 +144,7 @@ def test_tarefa_sem_registry_mostrada_sem_erro(app, client):
 
 
 def test_categoria_sistema_tem_indicacao(app, client):
-    """Tarefa de categoria sistema apresenta indicação informativa."""
+    """Tarefa de categoria sistema apresenta badge e nota por página."""
     admin_id = _criar_utilizador(app, 'admin3', 'admin3@example.test', admin=True)
     _inserir_taskqueue(app, 'backup_bd', 'bloqueada', 'ocioso')
     _iniciar_sessao(client, admin_id)
@@ -153,8 +153,10 @@ def test_categoria_sistema_tem_indicacao(app, client):
     texto = _texto_resposta(resposta)
     assert resposta.status_code == 200
     assert 'backup_bd' in texto
-    assert 'sistema' in texto
-    assert 'A autorização individual não controla a execução desta tarefa' in texto
+    assert 'Sistema' in texto
+    # Badge com title e nota visível por página (não repetida por linha).
+    assert 'a autorização individual não controla a execução' in texto.lower()
+    assert texto.count('autorização individual não controla a execução') == 1
 
 
 def test_detalhe_mostra_auditoria(app, client):
@@ -1880,3 +1882,119 @@ def test_configurar_erro_registo_nao_entra_em_conflito(app, client):
             assert agg['parametros']['hora'] == 7  # não alterado para 6
         finally:
             sessao.close()
+
+
+# ── Regressão: apresentação da listagem e detalhe ──────────────────────────
+
+def _registar_tarefa_com_nome(task_id, nome, agendamento=None, activa=True,
+                              categoria='teste'):
+    from app.tasks.registry import TaskSpec, registar_task
+    registar_task(TaskSpec(
+        id=task_id, nome=nome, funcao=lambda: None,
+        categoria=categoria, agendamento=agendamento, activa=activa,
+        manual=True))
+
+
+def test_listagem_mostra_nome_legivel_tarefa(app, client):
+    """Listagem apresenta o nome legível da tarefa (não só o identificador)."""
+    admin_id = _criar_utilizador(app, 'admin_nl', 'nl@example.test',
+                                 admin=True)
+    _registar_tarefa_com_nome('t_nome_legivel', 'Cópia de Segurança da BD',
+                              categoria='sistema')
+    _inserir_taskqueue(app, 't_nome_legivel', 'bloqueada', 'ocioso')
+    _iniciar_sessao(client, admin_id)
+
+    resposta = client.get('/admin/tarefas-agendadas')
+    texto = _texto_resposta(resposta)
+    assert resposta.status_code == 200
+    assert 'Cópia de Segurança da BD' in texto
+    assert 't_nome_legivel' in texto
+
+
+def test_listagem_categoria_com_acento(app, client):
+    """Categorias aparecem com grafia acentuada em PT-PT."""
+    admin_id = _criar_utilizador(app, 'admin_cat', 'cat@example.test',
+                                 admin=True)
+    _registar_tarefa_com_nome('t_cat_sistema', 'Tarefa Sistema',
+                              categoria='sistema')
+    _registar_tarefa_com_nome('t_cat_negocio', 'Tarefa Negocio',
+                              categoria='negocio')
+    _registar_tarefa_com_nome('t_cat_notif', 'Tarefa Notif',
+                              categoria='notificacoes')
+    _inserir_taskqueue(app, 't_cat_sistema', 'bloqueada', 'ocioso')
+    _inserir_taskqueue(app, 't_cat_negocio', 'autorizada', 'ocioso')
+    _inserir_taskqueue(app, 't_cat_notif', 'bloqueada', 'ocioso')
+    _iniciar_sessao(client, admin_id)
+
+    resposta = client.get('/admin/tarefas-agendadas')
+    texto = _texto_resposta(resposta)
+    assert resposta.status_code == 200
+    assert 'Sistema' in texto
+    assert 'Negócio' in texto
+    assert 'Notificações' in texto
+
+
+def test_listagem_badges_estado_operacional(app, client):
+    """Autorização e estado operacional aparecem como badges."""
+    admin_id = _criar_utilizador(app, 'admin_badge', 'badge@example.test',
+                                 admin=True)
+    _registar_tarefa_com_nome('t_badge', 'Tarefa Badge', categoria='negocio')
+    _inserir_taskqueue(app, 't_badge', 'autorizada', 'ocioso')
+    _iniciar_sessao(client, admin_id)
+
+    resposta = client.get('/admin/tarefas-agendadas')
+    texto = _texto_resposta(resposta)
+    assert resposta.status_code == 200
+    assert 'autorizada' in texto
+    assert 'ocioso' in texto
+
+
+def test_detalhe_nome_legivel_no_titulo(app, client):
+    """Título do detalhe mostra o nome legível; identificador técnico é secundário."""
+    admin_id = _criar_utilizador(app, 'admin_dt', 'dt@example.test',
+                                 admin=True)
+    _registar_tarefa_com_nome('t_titulo_detalhe', 'Sorteio Euromilhões',
+                              categoria='negocio')
+    _inserir_taskqueue(app, 't_titulo_detalhe', 'autorizada', 'ocioso')
+    _iniciar_sessao(client, admin_id)
+
+    resposta = client.get('/admin/tarefas-agendadas/t_titulo_detalhe')
+    texto = _texto_resposta(resposta)
+    assert resposta.status_code == 200
+    assert 'Sorteio Euromilhões' in texto
+    assert 't_titulo_detalhe' in texto
+
+
+def test_detalhe_formularios_tem_csrf_e_motivo(app, client):
+    """Formulários de alterar autorização no detalhe mantêm CSRF e motivo obrigatório."""
+    admin_id = _criar_utilizador(app, 'admin_csrf', 'csrf@example.test',
+                                 admin=True)
+    _registar_tarefa_com_nome('t_csrf_motivo', 'Combustíveis',
+                              categoria='negocio')
+    _inserir_taskqueue(app, 't_csrf_motivo', 'autorizada', 'ocioso')
+    _iniciar_sessao(client, admin_id)
+
+    resposta = client.get('/admin/tarefas-agendadas/t_csrf_motivo')
+    texto = _texto_resposta(resposta)
+    assert resposta.status_code == 200
+    # Cada formulário independente tem o seu csrf_token e campo motivo.
+    assert texto.count('name="csrf_token"') >= 2
+    assert texto.count('name="motivo"') >= 2
+    assert 'required' in texto
+
+
+def test_detalhe_versao_apresentada_forma_discreta(app, client):
+    """Versão do agendamento aparece com estilo discreto no detalhe."""
+    from app.tasks.schedules import diario
+    admin_id = _criar_utilizador(app, 'admin_ver', 'ver@example.test',
+                                 admin=True)
+    _registar_tarefa_com_nome('t_ver', 'Tarefa Versão',
+                              agendamento=diario(7, 0), categoria='negocio')
+    _inserir_taskqueue(app, 't_ver', 'autorizada', 'ocioso')
+    _iniciar_sessao(client, admin_id)
+
+    resposta = client.get('/admin/tarefas-agendadas/t_ver')
+    texto = _texto_resposta(resposta)
+    assert resposta.status_code == 200
+    assert 'Versão' in texto
+    assert '0' in texto

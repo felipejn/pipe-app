@@ -3427,15 +3427,15 @@ input[type="date"] {
 
 .tarefas-tabela-wrapper .admin-tabela th:nth-child(1),
 .tarefas-tabela-wrapper .admin-tabela td:nth-child(1) {
-    width: 16%;
+    width: 18%;
 }
 .tarefas-tabela-wrapper .admin-tabela th:nth-child(2),
 .tarefas-tabela-wrapper .admin-tabela td:nth-child(2) {
-    width: 26%;
+    width: 14%;
 }
 .tarefas-tabela-wrapper .admin-tabela th:nth-child(3),
 .tarefas-tabela-wrapper .admin-tabela td:nth-child(3) {
-    width: 14%;
+    width: 16%;
 }
 .tarefas-tabela-wrapper .admin-tabela th:nth-child(4),
 .tarefas-tabela-wrapper .admin-tabela td:nth-child(4) {
@@ -3443,7 +3443,15 @@ input[type="date"] {
 }
 .tarefas-tabela-wrapper .admin-tabela th:nth-child(5),
 .tarefas-tabela-wrapper .admin-tabela td:nth-child(5) {
-    width: 24%;
+    width: 12%;
+}
+.tarefas-tabela-wrapper .admin-tabela th:nth-child(6),
+.tarefas-tabela-wrapper .admin-tabela td:nth-child(6) {
+    width: 10%;
+}
+.tarefas-tabela-wrapper .admin-tabela th:nth-child(7),
+.tarefas-tabela-wrapper .admin-tabela td:nth-child(7) {
+    width: 10%;
     overflow: visible;
 }
 
@@ -3657,5 +3665,307 @@ input[type="date"] {
     .secao-acoes button.btn-pequeno {
         width: 100%;
         box-sizing: border-box;
+    }
+}
+
+/* ═════════════════════════════════════════════════════════════════════════
+   TAREFAS AGENDADAS — refatoração de apresentação (listagem e detalhe)
+   Reutiliza exclusivamente custom properties existentes. Sem cores novas.
+   ═════════════════════════════════════════════════════════════════════════ */
+
+/* ── Identificação da tarefa (nome + identificador técnico secundário) ── */
+.tarefa-identificacao {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    line-height: 1.3;
+}
+.tarefa-nome {
+    font-weight: 600;
+    color: var(--cor-texto);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+.tarefa-id {
+    font-size: 0.78rem;
+    color: var(--cor-texto-suave);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+/── Nota de tarefa do sistema (uma por página) ──
+.nota-sistema-pagina {
+    background: rgba(var(--cor-destaque-rgb), 0.1);
+    border: 1px solid rgba(var(--cor-destaque-rgb), 0.25);
+    border-radius: var(--raio-sm);
+    color: var(--cor-aviso-texto);
+    font-size: 0.85rem;
+    padding: 0.5rem 1rem;
+    margin: 0 0 1rem 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/── Badges de estado/autorização ──
+.badge-sistema {
+    background: rgba(var(--cor-destaque-rgb), 0.12);
+    color: var(--cor-aviso-texto);
+    border: 1px solid rgba(var(--cor-destaque-rgb), 0.25);
+}
+.badge-id {
+    background: var(--cor-superficie-2);
+    color: var(--cor-texto-suave);
+    border: 1px solid var(--cor-borda);
+}
+.estado-autorizada  { background: rgba(16,185,129,0.12); color: var(--cor-sucesso-texto); border: 1px solid rgba(16,185,129,0.25); }
+.estado-suspensa    { background: rgba(253,224,71,0.12); color: var(--cor-aviso-texto); border: 1px solid rgba(253,224,71,0.25); }
+.estado-bloqueada   { background: rgba(239,68,68,0.12); color: var(--cor-erro-texto); border: 1px solid rgba(239,68,68,0.25); }
+.estado-agendada    { background: rgba(16,185,129,0.12); color: var(--cor-sucesso-texto); border: 1px solid rgba(16,185,129,0.25); }
+.estado-desativada  { background: var(--cor-superficie-2); color: var(--cor-texto-suave); border: 1px solid var(--cor-borda); }
+.estado-sem_agendamento { background: var(--cor-superficie-2); color: var(--cor-texto-suave); border: 1px solid var(--cor-borda); }
+.estado-invalida    { background: rgba(239,68,68,0.12); color: var(--cor-erro-texto); border: 1px solid rgba(239,68,68,0.25); }
+.estado-sucesso     { background: rgba(16,185,129,0.12); color: var(--cor-sucesso-texto); border: 1px solid rgba(16,185,129,0.25); }
+
+/* ── Botão de ação destrutiva (perigo) ── */
+.btn-perigo {
+    background: transparent;
+    color: var(--cor-erro-texto);
+    border: 1px solid var(--cor-erro);
+}
+.btn-perigo:hover:not(:disabled) {
+    background: var(--cor-erro);
+    color: #fff;
+}
+
+/── Campo de informação (só leitura) ──
+.campo-info-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+.campo-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--cor-borda);
+}
+.campo-info:last-child {
+    border-bottom: none;
+}
+.campo-info-label {
+    font-size: 0.78rem;
+    color: var(--cor-texto-suave);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 500;
+}
+.campo-info-valor {
+    font-size: 0.95rem;
+    color: var(--cor-texto);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+.campo-info-valor--discreto {
+    font-size: 0.85rem;
+    color: var(--cor-texto-suave);
+    font-weight: 400;
+}
+
+/── Data da próxima execução (separada do estado) ──
+.proxima-data {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: 0.9rem;
+    color: var(--cor-texto);
+    white-space: nowrap;
+}
+
+/── Blocos de ação separados (detalhe) ──
+.bloco-acao {
+    margin-bottom: 0.75rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--cor-borda);
+    border-radius: var(--raio-sm);
+    background: var(--cor-superficie);
+}
+.bloco-acao--suspender { border-left: 3px solid var(--cor-aviso-texto); }
+.bloco-acao--bloquear  { border-left: 3px solid var(--cor-erro); }
+.bloco-acao--autorizar { border-left: 3px solid var(--cor-sucesso-texto); }
+.bloco-acao .campo { margin-bottom: 0.6rem; }
+.bloco-acao .tarefas-campo {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin: 0;
+}
+.bloco-acao button {
+    width: fit-content;
+    max-width: 100%;
+}
+
+/── Navegação "Voltar" fora do bloco de ações ──
+.navegacao-voltar {
+    margin-top: 1.5rem;
+    display: flex;
+    gap: 0.5rem;
+}
+
+/── Ações configurar (detalhe) ──
+.secao-acoes-configurar {
+    margin-top: 1.25rem;
+    display: flex;
+    gap: 0.5rem;
+}
+
+/── Tabela de auditoria ──
+.auditoria-tabela th,
+.auditoria-tabela td {
+    font-size: 0.85rem;
+    white-space: nowrap;
+}
+.auditoria-tabela td:nth-child(7) { /* Motivo */
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 260px;
+}
+
+/── Responsivo: cartões empilhados em ecrãs estreitos ──
+@media (max-width: 640px) {
+    .tarefas-tabela-wrapper .admin-tabela,
+    .tarefas-tabela-wrapper .admin-tabela thead,
+    .tarefas-tabela-wrapper .admin-tabela tbody,
+    .tarefas-tabela-wrapper .admin-tabela tr,
+    .tarefas-tabela-wrapper .admin-tabela td,
+    .tarefas-tabela-wrapper .admin-tabela th {
+        display: block;
+        width: 100%;
+    }
+    .tarefas-tabela-wrapper .admin-tabela thead tr {
+        position: absolute;
+        top: -9999px;
+        left: -9999px;
+    }
+    .tarefas-tabela-wrapper .admin-tabela tr {
+        margin-bottom: 1rem;
+        background: var(--cor-superficie-2);
+        border: 1px solid var(--cor-borda);
+        border-radius: var(--raio-sm);
+        padding: 1rem;
+    }
+    .tarefas-tabela-wrapper .admin-tabela td {
+        border: none;
+        position: relative;
+        padding-left: 45%;
+        text-align: left;
+        margin-bottom: 0.4rem;
+    }
+    .tarefas-tabela-wrapper .admin-tabela td:before {
+        content: attr(data-label);
+        position: absolute;
+        left: 6px;
+        width: 40%;
+        padding-right: 10px;
+        white-space: nowrap;
+        font-weight: 600;
+        color: var(--cor-texto-suave);
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    .tarefas-tabela-wrapper .admin-tabela td:last-child {
+        margin-bottom: 0;
+    }
+    .tarefas-tabela-wrapper .admin-tabela .tarefas-acoes-celula {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+    }
+    .tarefas-tabela-wrapper .admin-tabela .tarefas-acoes-celula > a,
+    .tarefas-tabela-wrapper .admin-tabela .tarefas-acoes-celula > form {
+        width: 100%;
+        margin: 0;
+    }
+    .tarefas-tabela-wrapper .admin-tabela .tarefas-acoes-celula button {
+        width: 100%;
+        justify-content: center;
+    }
+    .tarefas-tabela-wrapper .admin-tabela .tarefa-nome,
+    .tarefas-tabela-wrapper .admin-tabela .tarefa-id {
+        white-space: normal;
+    }
+
+    .auditoria-tabela,
+    .auditoria-tabela thead,
+    .auditoria-tabela tbody,
+    .auditoria-tabela tr,
+    .auditoria-tabela td,
+    .auditoria-tabela th {
+        display: block;
+        width: 100%;
+    }
+    .auditoria-tabela thead tr {
+        position: absolute;
+        top: -9999px;
+        left: -9999px;
+    }
+    .auditoria-tabela tr {
+        margin-bottom: 1rem;
+        background: var(--cor-superficie-2);
+        border: 1px solid var(--cor-borda);
+        border-radius: var(--raio-sm);
+        padding: 1rem;
+    }
+    .auditoria-tabela td {
+        border: none;
+        position: relative;
+        padding-left: 45%;
+        text-align: left;
+        margin-bottom: 0.4rem;
+    }
+    .auditoria-tabela td:before {
+        content: attr(data-label);
+        position: absolute;
+        left: 6px;
+        width: 40%;
+        padding-right: 10px;
+        white-space: nowrap;
+        font-weight: 600;
+        color: var(--cor-texto-suave);
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    .auditoria-tabela td:last-child {
+        margin-bottom: 0;
+    }
+
+    .bloco-acao {
+        padding: 0.75rem;
+    }
+    .bloco-acao button {
+        width: 100%;
+    }
+    .navegacao-voltar {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .navegacao-voltar .btn {
+        width: 100%;
+        justify-content: center;
+    }
+    .secao-acoes-configurar {
+        flex-direction: column;
+    }
+    .secao-acoes-configurar .btn {
+        width: 100%;
+        justify-content: center;
     }
 }

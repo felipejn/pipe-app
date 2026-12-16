@@ -8,6 +8,25 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 > **Correcção:** a migration `99dac0140595` da fundação do Inventário já está aplicada em produção e é a revisão actual. As referências abaixo a “continua por aplicar em produção” descrevem o estado à data de cada versão e estão supersedidas por esta nota.
 
+## [v1.8.69] — 2026-12-16
+Refatoração de apresentação da interface de Tarefas Agendadas (listagem e detalhe).
+
+**Alterado**
+- `app/templates/admin/tarefas_agendadas/index.html`: nome legível da tarefa + identificador técnico secundário; categorias com acento (Sistema, Negócio, Notificações, fallback para o original); agendamento legível PT-PT (dias por extenso, intervalos só quando exatos, cron como fallback); próximo estado + data/hora separados; badges de autorização e estado operacional; avisos de sistema como badge + nota única por página; ações agrupadas sem sobreposição; `confirm()`, CSRF, `motivo` e `versao_esperada` inalterados.
+- `app/templates/admin/tarefas_agendadas/detalhe.html`: título com nome legível; identificador técnico secundário (sem linhas redundantes); pares rótulo/valor consistentes (`.campo-info`); badges para autorização, estado operacional, estado do agendamento e Activa; versão discreta; blocos de ação separados (cada qual com seu motivo, texto do efeito e estilo coerente com a gravidade); formulários independentes mantidos; "Voltar à listagem" fora do bloco de ações; auditoria com colunas dimensionadas, textos longos a quebrar, estado vazio claro e badges de resultado.
+- `app/static/css/pipe.css`: larguras de coluna da tabela (7 colunas, soma 100% — corrigiu sobreposição de cabeçalhos e ações); badges, `.btn-perigo`, `.campo-info-*`, `.bloco-acao`, `.navegacao-voltar`, `.nota-sistema-pagina`, `.proxima-data`; cartões empilhados em mobile (≤640 px); tabela de auditoria responsiva. Sem cores novas.
+- `app/admin/tarefas_agendadas.py`: acrescento chaves de contexto somente-leitura (`agendamento_tipo`, `agendamento_parametros`) e filtro Jinja2 `zero2` (sem alterar chaves existentes nem rotas/serviços/modelos/contratos).
+- `app/static/sw.js`: cache `pipe-v7` → `pipe-v8`; `app/templates/base.html`: cache-buster CSS `v=11` → `v=12`.
+
+**Validação**
+- `tests/test_tarefas_agendadas.py`: **69 passed, 0 failed** (63 originais + 6 novos de regressão). `git diff --check` limpo.
+- Suíte completa: 1554 passed, 26 failed (preexistentes em `test_assistente_combustiveis.py` e `test_convites_email.py`), 1 skipped.
+
+**Notas de deploy**
+- Sem alteração de esquema nem migração. CSS e JS dentro da imagem Docker do serviço `pipe`.
+- Home server: `git pull`; `docker compose up -d --build pipe` (apenas o serviço `pipe`; worker não precisa de rebuild).
+- **Pendente:** validação visual real em browser (360/768/1280 px, tema claro e escuro).
+
 ## [v1.8.68] — 2026-12-16
 Ativação das tasks programadas do Task Scheduler no home server.
 

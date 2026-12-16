@@ -33,6 +33,15 @@ tarefas_agendadas = Blueprint('tarefas_agendadas', __name__, url_prefix='/admin'
 _NOME_ORFAO = 'Não registada no código atual'
 
 
+@tarefas_agendadas.app_template_filter('zero2')
+def _filtro_zero2(valor):
+    """Formata um número inteiro com exactamente 2 dígitos (preenche com zero à esquerda)."""
+    try:
+        return f'{int(valor):02d}'
+    except (TypeError, ValueError):
+        return str(valor)
+
+
 def _carregar_registry() -> dict:
     """Descobre o registry e devolve `{task_id: TaskSpec}`.
 
@@ -146,10 +155,17 @@ def listar():
                 eh_sistema = spec.categoria == 'sistema'
                 if config is not None and config.agendamento:
                     origem = 'override'
+                    try:
+                        agg_estruturado = agendamento_de_dict(
+                            json.loads(config.agendamento))
+                    except (TypeError, ValueError):
+                        agg_estruturado = None
                 elif spec.agendamento is not None:
                     origem = 'registry'
+                    agg_estruturado = spec.agendamento
                 else:
                     origem = 'nenhum'
+                    agg_estruturado = None
                 activa = spec.activa if config is None else config.activa
             else:
                 estado, proxima, resumo = 'sem_agendamento', None, '—'
@@ -158,6 +174,7 @@ def listar():
                 eh_sistema = False
                 origem = 'nenhum'
                 activa = None
+                agg_estruturado = None
 
             itens.append({
                 'task_id': task_id,
@@ -171,6 +188,11 @@ def listar():
                     fila.estado_operacional if fila else None),
                 'tem_config': config is not None,
                 'agendamento_resumo': resumo,
+                'agendamento_tipo': (
+                    agg_estruturado.tipo if agg_estruturado else None),
+                'agendamento_parametros': (
+                    dict(agg_estruturado.parametros)
+                    if agg_estruturado else {}),
                 'origem': origem,
                 'activa': activa,
                 'versao': config.versao if config else 0,
@@ -218,11 +240,20 @@ def detalhe(task_id):
             nome = spec.nome
             categoria = spec.categoria or 'Não definida'
             eh_sistema = spec.categoria == 'sistema'
+            if config is not None and config.agendamento:
+                try:
+                    agg_estruturado = agendamento_de_dict(
+                        json.loads(config.agendamento))
+                except (TypeError, ValueError):
+                    agg_estruturado = None
+            else:
+                agg_estruturado = spec.agendamento
         else:
             estado, proxima, resumo = 'sem_agendamento', None, '—'
             nome = _NOME_ORFAO
             categoria = _NOME_ORFAO
             eh_sistema = False
+            agg_estruturado = None
 
         auditoria = sessao.execute(
             select(models.TaskQueueAudit)
@@ -244,6 +275,11 @@ def detalhe(task_id):
             estado_proxima=estado,
             proxima_execucao=proxima,
             agendamento_resumo=resumo,
+            agendamento_tipo=(
+                agg_estruturado.tipo if agg_estruturado else None),
+            agendamento_parametros=(
+                dict(agg_estruturado.parametros)
+                if agg_estruturado else {}),
             auditoria=auditoria,
         )
     except Exception:
