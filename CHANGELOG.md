@@ -8,6 +8,9 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 > **Correcção:** a migration `99dac0140595` da fundação do Inventário já está aplicada em produção e é a revisão actual. As referências abaixo a “continua por aplicar em produção” descrevem o estado à data de cada versão e estão supersedidas por esta nota.
 
+## [v1.8.67] — 2026-12-16
+Merge da funcionalidade "Arquivar, Reactivar e Eliminar produtos" do Inventário em `main`.
+
 ## [v1.8.66] — 2026-12-15
 Remove autofoco do input de busca no Stock (não abre teclado no telemóvel ao carregar).
 
