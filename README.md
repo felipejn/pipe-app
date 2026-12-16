@@ -8,9 +8,8 @@ A modular personal web platform built with Flask: an AI assistant that operates 
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.1-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![Tests](https://img.shields.io/badge/tests-434-2EA44F?logo=pytest&logoColor=white)](#testing)
-[![Deployed](https://img.shields.io/badge/deployed-PythonAnywhere-1C7ED6)](https://felipejn.pythonanywhere.com)
 
-**▶ [Live demo](https://felipejn.pythonanywhere.com)** · **[Changelog](CHANGELOG.md)** · **[Project status](Estado_Atual.md)** · **[Chrome extension guide](docs/guia-extensao-chrome.md)**
+**▶ [Aplicação (Tailscale)](https://home-server.tail28173e.ts.net)** · **[Changelog](CHANGELOG.md)** · **[Project status](Estado_Atual.md)** · **[Chrome extension guide](docs/guia-extensao-chrome.md)**
 
 ---
 
@@ -235,18 +234,18 @@ The app is available at `http://127.0.0.1:5000`.
 | `OPENWEATHER_API_KEY` | ❌ | Weather geocoding and current + 5-day forecast |
 | `APIABERTA_API_KEY` | ❌ | Fuel prices (anonymous tier works without it) |
 | `COFRE_CORS_ORIGINS` | ❌ | Chrome-extension origins allowed to call the vault API |
-| `PIPE_PUBLIC_URL` | ❌ | Base URL for links in scheduled-task e-mails |
+| `PIPE_PUBLIC_URL` | ❌ | Base URL for links in scheduled-task e-mails (default: `https://home-server.tail28173e.ts.net`) |
 
 > Only `SECRET_KEY` is mandatory: without API keys the app still runs, with the corresponding integrations disabled.
 
 ## Deployment
 
-Production runs on **PythonAnywhere** (free plan, nginx):
+Production runs on the **home server** (Docker Compose, gunicorn), exposed externally via **Tailscale**:
 
-1. `git pull` → `pip install -r requirements.txt` → **Reload**
-2. Configure `OPENWEATHER_API_KEY` in the PythonAnywhere web app environment before Reload; no database migration or dependency change is required for the OpenWeather switch.
-3. On schema changes: `python scripts/backup_bd.py` → `flask db upgrade` → verify with `flask db current` / `flask db check`
-4. One scheduled task runs `scripts/pipe_tasks.py` daily at **07:00**
+1. `git pull` → `docker compose up -d --build pipe` → confirm with `docker compose ps` and `docker compose logs --tail=100 pipe`
+2. The container listens on `127.0.0.1:8080` and is reachable externally at `https://home-server.tail28173e.ts.net` (Tailscale).
+3. No database migration is required unless a schema change is present; then back up (`python scripts/backup_bd.py`), run `flask db upgrade` and verify with `flask db current` / `flask db check`.
+4. One scheduled task runs `scripts/pipe_tasks.py` daily at **07:00** (PythonAnywhere scheduler discontinued — to be moved to the home server worker/cron).
 
 Full deploy procedures, migrations and known pitfalls are documented in the [CHANGELOG](CHANGELOG.md) and [project status](Estado_Atual.md).
 
@@ -263,4 +262,4 @@ Full deploy procedures, migrations and known pitfalls are documented in the [CHA
 
 **License:** no license has been declared for this repository — all rights reserved by default.
 
-*PIPE is a personal portfolio project by [felipejn](https://github.com/felipejn). Live: [felipejn.pythonanywhere.com](https://felipejn.pythonanywhere.com)*
+*PIPE is a personal portfolio project by [felipejn](https://github.com/felipejn). Deploy local no home server via Tailscale: [https://home-server.tail28173e.ts.net](https://home-server.tail28173e.ts.net)*

@@ -772,7 +772,7 @@ pipe-app/
 
 - Modelo `UserNotificationPreferences` (`notificacao_preferencias`) — preferências por canal (Telegram, Email, Tarefas, Calendário)
 - `service.py` orquestra o envio; canais: `TelegramChannel` (python-telegram-bot) e `EmailChannel` (Zoho Mail API REST)
-- **Emails PIPE (v1.8.15):** `email_templates.py` compõe assunto, HTML e texto simples para convite, recuperação de palavra-passe, 2FA, teste, Euromilhões, tarefas e Calendário; `EmailChannel` envia pela API Zoho Mail com OAuth 2.0. O token tem cache em `instance/zoho_access_token.json`, partilhada entre processos da aplicação e tarefas agendadas. `ZOHO_FROM_EMAIL` é enviado tal como configurado e aceita `PIPE <endereço@domínio>` para nome apresentado. `PIPE_PUBLIC_URL` define a origem dos links em tarefas agendadas (por omissão `https://felipejn.pythonanywhere.com`).
+- **Emails PIPE (v1.8.15):** `email_templates.py` compõe assunto, HTML e texto simples para convite, recuperação de palavra-passe, 2FA, teste, Euromilhões, tarefas e Calendário; `EmailChannel` envia pela API Zoho Mail com OAuth 2.0. O token tem cache em `instance/zoho_access_token.json`, partilhada entre processos da aplicação e tarefas agendadas. `ZOHO_FROM_EMAIL` é enviado tal como configurado e aceita `PIPE <endereço@domínio>` para nome apresentado. `PIPE_PUBLIC_URL` define a origem dos links em tarefas agendadas (por omissão `https://home-server.tail28173e.ts.net`).
 - **Convites por email (v1.8.15):** regista o resultado simples (`enviado`/`falhou`) e o `messageId` opcional; já não consulta estados de entrega. A migration `fd5793bc73bf` renomeia a coluna do ID Mailjet para `email_message_id`, preservando os IDs, e remove `email_verificado_em`. `scripts/verificar_mailjet.py` e `scripts/migrar_convites_mailjet.py` mantêm-se inalterados como referências históricas obsoletas; não executar.
 - **Diagnóstico de falhas (v1.8.4):** ambos os canais guardam o motivo do último envio em `ultimo_resultado` (`{'sucesso', 'message_id', 'erro'}`), no mesmo contrato — o retorno continua `bool` para não partir os chamadores antigos (2FA, definições, resumo diário). `notification_service.ultimo_erro(canal)` expõe o motivo e `_registar_falhas()` escreve-o no log sempre que um canal devolve `False`. **`False` e `None` não são o mesmo:** `None` é canal não activo ou destinatário sem contacto (silencioso, esperado); `False` é o canal a correr e a falhar — e traz motivo.
 - **Canal Telegram** — valida o `ok` do corpo da resposta (a Bot API devolve `{"ok": false, "error_code", "description"}`; `description` vive no **topo** do corpo, ao contrário da OpenRouter, que a aninha em `error`). O motivo fica em `ultimo_resultado['erro']` como `HTTP <error_code> — <description>` (ex.: `HTTP 403 — Forbidden: bot was blocked by the user`), `Erro de rede: …` ou `Destinatário sem chat_id de Telegram.`; o sucesso guarda o `message_id`. **Retry só em falhas transitórias:** rede, 408/425/429/500/502/503/504 repetem uma vez (2 s); 4xx permanentes (400/401/403/404/409) falham de imediato.
@@ -871,7 +871,7 @@ pipe-app/
 
 ### Estado
 
-- **App online** em `https://felipejn.pythonanywhere.com` ✅
+- **App online** em `https://home-server.tail28173e.ts.net` (home server, via Tailscale) ✅
 - **WSGI configurado** ✅
 - **Static files** configurados ✅
 - **Scheduled task** — `python /home/felipejn/pipe-app/scripts/pipe_tasks.py` às **07:00** ✅ (configuração confirmada no painel Tasks do PythonAnywhere)

@@ -25,7 +25,7 @@
 
 ## Fluxo de uso
 
-1. Inicia sessão no PIPE (`https://felipejn.pythonanywhere.com`, ou o servidor local configurado em `chrome.storage.local.pipeOrigin`)
+1. Inicia sessão no PIPE (`https://home-server.tail28173e.ts.net`, ou o servidor local configurado em `chrome.storage.local.pipeOrigin`)
 2. Activa o cofre na página de Passwords
 3. Clica no ícone da extensão → desbloqueia com password mestra
 4. Visita um site com login → o popup mostra as entradas guardadas desse domínio

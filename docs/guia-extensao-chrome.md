@@ -13,9 +13,9 @@ Para o detalhe técnico ver `chrome-extension/README.md` e `docs/historico/plano
 | Precisas de | Onde |
 |---|---|
 | Chrome actualizado | — |
-| Conta no PIPE com sessão iniciada | https://felipejn.pythonanywhere.com/auth/login |
-| Cofre activado com password mestra | https://felipejn.pythonanywhere.com/passwords/ |
-| Acesso ao `.env` do servidor | PythonAnywhere (produção) ou `.env` local |
+| Conta no PIPE com sessão iniciada | https://home-server.tail28173e.ts.net/auth/login |
+| Cofre activado com password mestra | https://home-server.tail28173e.ts.net/passwords/ |
+| Acesso ao `.env` do servidor | home server (via Tailscale) ou `.env` local |
 | Os ícones `icon48.png` / `icon128.png` | Já incluídos na pasta (Passo 2 só se faltarem) |
 
 > **Regra de ouro:** a extensão só consegue falar com o servidor se este a autorizar por CORS (`COFRE_CORS_ORIGINS`). Sem isso o popup mostra erro de rede/CORS — Passos 4 e 5.
@@ -77,7 +77,7 @@ Edita o `.env` do servidor e acrescenta a linha (a variável já existe vazia no
 COFRE_CORS_ORIGINS=chrome-extension://<ID copiado no Passo 4>
 ```
 - Vários IDs (ex.: Chrome + Edge, ou vários PCs): separados por vírgula, sem espaços.
-- **Produção (PythonAnywhere):** guardar o `.env` → aba **Web** → **Reload** `felipejn.pythonanywhere.com`.
+- **Produção (home server via Tailscale):** guardar o `.env` → `git pull` → `docker compose up -d --build pipe` → `https://home-server.tail28173e.ts.net`.
 - **Servidor local:** guardar o `.env` → reiniciar `python run.py`.
 
 ---
@@ -130,7 +130,7 @@ Checklist (~5 minutos):
    ```
 5. **Testa** — inicia sessão em `http://127.0.0.1:5000/auth/login`, abre `/passwords/` → secção Cofre, desbloqueia no popup com a password mestra e experimenta: listar/copiar entradas do domínio da aba e capturar um login num site de teste.
 
-**Voltar a produção** (a extensão volta a `https://felipejn.pythonanywhere.com`):
+**Voltar a produção** (a extensão volta a `https://home-server.tail28173e.ts.net`):
 ```js
 chrome.storage.local.remove('pipeOrigin')
 ```

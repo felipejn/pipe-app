@@ -4,7 +4,7 @@
 - **Projecto:** Flask web app — plataforma modular pessoal
 - **Owner:** Felipe (apelido "Pipe") — ortografia Portuguesa Europeia em TODO o código e mensagens
 - **Repo:** https://github.com/felipejn/pipe-app
-- **Deploy:** https://felipejn.pythonanywhere.com (PythonAnywhere, plano free)
+- **Deploy:** https://home-server.tail28173e.ts.net (home server, Docker Compose, via Tailscale)
 - **Versão actual:** v1.8.9 (endurecimento de segurança, limites de recursos e privacidade da extensão; detalhe em `Estado_Atual.md`)
 - **Testes:** 345 passaram na última suite completa (+ 26 subtests; pytest — nunca toca na BD real)
 
