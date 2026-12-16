@@ -8,6 +8,24 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 > **Correcção:** a migration `99dac0140595` da fundação do Inventário já está aplicada em produção e é a revisão actual. As referências abaixo a “continua por aplicar em produção” descrevem o estado à data de cada versão e estão supersedidas por esta nota.
 
+## [v1.8.68] — 2026-12-16
+Ativação das tasks programadas do Task Scheduler no home server.
+
+**Adicionado**
+- Tarefas de negócio e notificações activadas: `combustiveis` (categoria `negocio`), `euromilhoes` e `pipeline_manha` (categoria `notificacoes`).
+- Barreira global `PIPE_TASKS_ARMADO` passada de `"0"` para `"1"` exclusivamente no serviço `pipe-worker` do `docker-compose.yml` (a aplicação web `pipe` mantém o default `"0"`).
+- Autorização individual `task_queue.autorizacao` passada de `bloqueada` para `autorizada` para as três tarefas, via `app.tasks.authorization.autorizar_tarefa()` + commit na BD `instance/tasks.db`.
+- Tarefas de sistema (`backup_bd` às 03:00, `backup_tasks_db` às 03:30) continuam a executar normalmente.
+
+**Validação**
+- Execução real dentro do container `pipe-worker`: `combustiveis`, `euromilhoes` e `pipeline_manha` com `estado='sucesso'` em `task_execution`.
+- `backup_bd` e `backup_tasks_db` continuam a executar diariamente com integridade `ok`, restauro `ok` e `valido=1`.
+- Testes do módulo `tasks`: **458 passed, 0 failed**. Suíte completa: **1546 passed, 28 failed** (preexistentes), 1 skipped. `git diff --check` limpo.
+
+**Notas de deploy**
+- Sem alteração de esquema nem migração. Alteração apenas no `docker-compose.yml` do home server (local, não rastreado) e registos na BD `tasks.db` (não rastreada).
+- Backups pré-ativação guardados em `/home/felipejn/backup_ativacao_tasks/`.
+
 ## [v1.8.67] — 2026-12-16
 Merge da funcionalidade "Arquivar, Reactivar e Eliminar produtos" do Inventário em `main`.
 

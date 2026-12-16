@@ -4,6 +4,28 @@
 
 ---
 
+## Ativação das tasks programadas do Task Scheduler (2026-12-16)
+
+**Concluído**
+- Ativação das tasks de negócio e notificações do Task Scheduler que estavam desactivadas: `combustiveis` (categoria `negocio`), `euromilhoes` e `pipeline_manha` (categoria `notificacoes`).
+- Duas barreiras levantadas:
+  1. Barreira global `PIPE_TASKS_ARMADO`: passado de `"0"` para `"1"` exclusivamente no serviço `pipe-worker` do `docker-compose.yml` (a aplicação web `pipe` mantém o default `"0"`, inofensivo). O executor só autoriza código de negócio com o literal `"1"`.
+  2. Autorização individual `task_queue.autorizacao`: passada de `bloqueada` para `autorizada` para as três tarefas, via `app.tasks.authorization.autorizar_tarefa()` + commit na BD `instance/tasks.db`.
+- Tarefas de sistema (`backup_bd` às 03:00, `backup_tasks_db` às 03:30) continuam a executar normalmente (categoria `sistema`, eximida da barreira global).
+- Contentor `pipe-worker` recriado com `docker compose up -d --build pipe-worker`; `PIPE_TASKS_ARMADO=1` confirmado em runtime via `docker inspect`.
+
+**Validação**
+- Execução real dentro do container `pipe-worker` (PIPE_TASKS_ARMADO=1): `combustiveis` → sucesso (recolha ignorada, não é terça); `euromilhoes` → sucesso (não é dia de sorteio); `pipeline_manha` → sucesso (pipeline concluída, 1 resumo enviado). Registadas em `task_execution` com `estado='sucesso'`.
+- `backup_bd` e `backup_tasks_db` continuam a executar diariamente (03:00 / 03:30) com integridade `ok`, restauro `ok` e `valido=1` em `backup_registo`.
+- Testes do módulo `tasks`: **458 passed, 0 failed**. Suíte completa: **1546 passed, 28 failed** (preexistentes: 25 em `test_assistente_combustiveis.py`, 1 em `test_convites_email.py`), 1 skipped; as 2 falhas em `test_tasks_executor.py` passam isoladamente (flaky de timing, já documentadas).
+- `git diff --check` limpo.
+
+**Estado de publicação**
+- Alteração apenas no `docker-compose.yml` do home server (local, não rastreado) e registos na BD `tasks.db` (não rastreada). Sem alteração de esquema nem migração.
+- Backups pré-ativação guardados em `/home/felipejn/backup_ativacao_tasks/`: `tasks.db`, `pipe.db`, `docker-compose.yml`, `.env` (cópia de 2026-12-16 20:35).
+
+---
+
 ## Módulo Inventário — Arquivar, Reactivar e Eliminar produtos (2026-12-15)
 
 **Concluído**

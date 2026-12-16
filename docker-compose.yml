@@ -43,7 +43,7 @@ services:
 
     environment:
       PIPE_BACKUP_DIR: /app/backups
-      PIPE_TASKS_ARMADO: "0"
+      PIPE_TASKS_ARMADO: "1"
       PIPE_TASKS_WORKER_PROCESS: "1"
 
     command: ["python", "-m", "app.tasks.worker"]
