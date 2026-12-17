@@ -8,6 +8,23 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 > **Correcção:** a migration `99dac0140595` da fundação do Inventário já está aplicada em produção e é a revisão actual. As referências abaixo a “continua por aplicar em produção” descrevem o estado à data de cada versão e estão supersedidas por esta nota.
 
+## [v1.8.70] — 2026-12-17
+Consolidação de apresentação do envio de mensagens da admin.
+
+**Alterado**
+- `app/templates/admin/emails.html`: campos de formulário unificados em `.campo-grupo` + `<label for="...">` + `.input`; botões agrupados com `.btn.btn-primario`/`.btn.btn-secundario`; tabela do histórico com `<th scope="col">`; remoção do bloco `<style>` duplicado (classes `.admin-email-*` que não existiam em `pipe.css`).
+- `app/templates/admin/email_reenviar.html`: passa a usar `.secao-cabecalho` > `.secao-titulo` (ícone + `h2` + descrição), padrão dos restantes cards da admin; substituição de `<dl>/<dt>/<dd>` por `.campo-grupo` com `<label>`; remoção do bloco `<style>` duplicado.
+
+**Validação**
+- `git diff --check` limpo. Templates compilados com Jinja2 e renderizados com contexto mock do Flask; todas as verificações de presença/ausência de classes e elementos passaram.
+
+**Notas de deploy**
+- Sem alteração de esquema nem migração. CSS/JS dentro da imagem Docker do serviço `pipe`.
+- Home server: `git pull`; `docker compose up -d --build pipe` (apenas o serviço `pipe`).
+- PythonAnywhere: `git pull` + Reload da aplicação web.
+
+---
+
 ## [v1.8.69] — 2026-12-16
 Refatoração de apresentação da interface de Tarefas Agendadas (listagem e detalhe).
 

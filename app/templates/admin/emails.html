@@ -21,7 +21,7 @@
         <div class="secao-corpo">
             <p class="texto-subtil">«Aceite pelo Zoho» confirma que a API aceitou o pedido; não confirma a entrega na caixa de correio. Um resultado incerto pode corresponder a uma mensagem já enviada.</p>
             {% if erro %}<p class="alerta alerta-erro" role="alert">{{ erro }}</p>{% endif %}
-            <form method="POST" action="{{ url_for('admin.enviar_email_admin') }}" class="admin-email-form">
+            <form method="POST" action="{{ url_for('admin.enviar_email_admin') }}" style="max-width: 680px;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="chave_idempotencia" value="{{ chave_idempotencia }}">
 
@@ -45,15 +45,17 @@
 
                 <div class="campo-grupo">
                     <label for="corpo">Mensagem</label>
-                    <textarea id="corpo" name="corpo" class="input admin-email-corpo" rows="8" maxlength="10000" required>{{ valores.get('corpo', '') }}</textarea>
+                    <textarea id="corpo" name="corpo" class="input" rows="8" maxlength="10000" required style="resize: none; min-height: 12rem; line-height: 1.5;">{{ valores.get('corpo', '') }}</textarea>
                     <small class="texto-subtil">Texto simples; máximo de 10 000 caracteres.</small>
                 </div>
 
-                <label class="admin-email-confirmacao">
-                    <input type="checkbox" name="confirmar" value="1" required>
+                <label style="display: flex; align-items: flex-start; gap: 0.55rem; margin: 0.25rem 0 1rem;">
+                    <input type="checkbox" name="confirmar" value="1" required style="margin-top: 0.2rem;">
                     Confirmo o envio para o destinatário seleccionado.
                 </label>
-                <button type="submit" class="btn btn-primario">Enviar email</button>
+                <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
+                    <button type="submit" class="btn btn-primario">Enviar email</button>
+                </div>
             </form>
         </div>
     </div>
@@ -70,7 +72,7 @@
         </div>
         <div class="secao-corpo">
             {% if historico %}
-            <div class="admin-email-tabela-wrap">
+            <div style="overflow-x: auto;">
                 <table class="admin-tabela">
                     <thead>
                         <tr>
@@ -122,12 +124,4 @@
     ajustarAltura();
 })();
 </script>
-<style>
-.admin-email-form { display: grid; gap: 0.35rem; max-width: 680px; }
-.admin-email-form .campo-grupo { margin-bottom: 0.65rem; }
-.admin-email-confirmacao { display: flex; align-items: flex-start; gap: 0.55rem; margin: 0.25rem 0 1rem; }
-.admin-email-confirmacao input { margin-top: 0.2rem; }
-.admin-email-corpo { resize: none; min-height: 12rem; line-height: 1.5; }
-.admin-email-tabela-wrap { overflow-x: auto; }
-</style>
 {% endblock %}

@@ -2,6 +2,25 @@
 
 > **Correcção (redesign do Inventário, Fase 1):** a migration `99dac0140595` da fundação do Inventário **já está aplicada em produção e é a revisão actual**. Todas as menções abaixo e em relatórios anteriores a “continua por aplicar em produção” estão supersedidas por esta nota; as entradas históricas mantêm-se como registo do que era verdade à data.
 
+## Correção de apresentação: envio de mensagens da admin (2026-12-17)
+
+**Concluído**
+- Consolidação de apresentação dos templates `app/templates/admin/emails.html` e `app/templates/admin/email_reenviar.html` (envio de emails pontuais a utilizadores pela administração), alinhando-os com o design system dos restantes templates da admin. Zero alteração a backend, rotas, serviços, modelos ou CSS global.
+- `email_reenviar.html`: passa a usar `.secao-cabecalho` > `.secao-titulo` (ícone + `h2` + descrição), padrão dos restantes cards da admin; substituição de `<dl>/<dt>/<dd>` por `.campo-grupo` com `<label>`, coerente com a restante admin.
+- `emails.html` e `email_reenviar.html`: campos de formulário unificados em `.campo-grupo` + `<label for="...">` + `.input`; botões agrupados com `.btn.btn-primario`/`.btn.btn-secundario`; tabela do histórico com `<th scope="col">`; remoção dos blocos `<style>` duplicados e divergentes (classes `.admin-email-*` que não existiam em `pipe.css`).
+- Nenhuma classe nova de CSS nem alteração a `app/static/css/pipe.css`; nenhuma alteração a outros templates da admin.
+
+**Validação**
+- `git diff --check` limpo.
+- Templates compilados com Jinja2 e renderizados com contexto mock do Flask; todas as verificações de presença/ausência de classes e elementos passaram.
+- Suíte de testes (`pytest -q`) não executada neste ambiente (sem Flask/pytest instalados); fica para o home server/PythonAnywhere após o push. As 26 falhas preexistentes (`test_assistente_combustiveis.py`, `test_convites_email.py`) são conhecidas e não relacionadas.
+
+**Estado de publicação e deploy**
+- Alterações locais, não publicadas (pendentes de commit e push).
+- Sem alteração de esquema nem migração.
+- Home server: `git pull`; `docker compose up -d --build pipe` (apenas o serviço `pipe`; CSS/JS dentro da imagem). Não há cache-buster de CSS a alterar (sem novas regras de CSS).
+- PythonAnywhere: `git pull` + Reload da aplicação web.
+
 ---
 
 ## Refatoração de apresentação: Tarefas Agendadas (listagem e detalhe) (2026-12-16)
