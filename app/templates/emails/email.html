@@ -65,8 +65,8 @@
             <p style="font-size:13px;color:#5f6368;">Se o botão não funcionar, copia este endereço para o navegador:<br><a href="{{ link_convites }}" style="color:#785600;word-break:break-all;">{{ link_convites }}</a></p>
           {% endif %}
           {% if tipo == 'email_admin' %}
-            <h1 style="margin:0 0 16px;font-size:23px;line-height:1.3;">{{ assunto }}</h1>
-            <div style="white-space:pre-line;overflow-wrap:anywhere;">{{ texto }}</div>
+            <h1 style="margin:0 0 16px;font-size:23px;line-height:1.3;color:#1a1a1a;">{{ assunto }}</h1>
+            <div style="white-space:pre-line;overflow-wrap:anywhere;color:#1a1a1a;">{{ texto }}</div>
           {% endif %}
         </td></tr>
         <tr><td style="padding:18px 30px;border-top:1px solid #e5e7eb;color:#6b7280;font-size:12px;line-height:1.5;">{% if tipo == 'email_admin' %}Email enviado pela administração do PIPE.{% else %}Mensagem automática do PIPE. Podes gerir as notificações nas definições da tua conta.{% endif %}</td></tr>

@@ -8,6 +8,22 @@ Todas as mudanças notáveis deste projecto estão documentadas aqui. A fonte de
 
 > **Correcção:** a migration `99dac0140595` da fundação do Inventário já está aplicada em produção e é a revisão actual. As referências abaixo a “continua por aplicar em produção” descrevem o estado à data de cada versão e estão supersedidas por esta nota.
 
+## [v1.8.71] — 2026-12-17
+Correção de cor do texto no email do admin.
+
+**Alterado**
+- `app/templates/emails/email.html`: cor explícita `color:#1a1a1a` no `<h1>` assunto e no `<div>` corpo do bloco `email_admin`, para que a letra seja escura e legível em fundo branco nos clientes de email. Nenhum outro tipo de email alterado.
+
+**Validação**
+- Template compilado com Jinja2.
+
+**Notas de deploy**
+- Sem alteração de esquema nem migração. Template dentro da imagem Docker do serviço `pipe`.
+- Home server: `git pull`; `docker compose up -d --build pipe` (apenas o serviço `pipe`).
+- PythonAnywhere: `git pull` + Reload da aplicação web.
+
+---
+
 ## [v1.8.70] — 2026-12-17
 Consolidação de apresentação do envio de mensagens da admin.
 

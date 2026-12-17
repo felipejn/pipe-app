@@ -2,6 +2,16 @@
 
 > **Correcção (redesign do Inventário, Fase 1):** a migration `99dac0140595` da fundação do Inventário **já está aplicada em produção e é a revisão actual**. Todas as menções abaixo e em relatórios anteriores a “continua por aplicar em produção” estão supersedidas por esta nota; as entradas históricas mantêm-se como registo do que era verdade à data.
 
+## Correção de cor do texto no email do admin (2026-12-17)
+
+**Concluído**
+- `app/templates/emails/email.html`: adicionada cor explícita `color:#1a1a1a` ao `<h1>` assunto e ao `<div>` corpo do bloco `email_admin`, para que a letra do corpo da mensagem seja escura e legível em fundo branco nos clientes de email, consistente com os outros emails (código de acesso, convite, recuperação, etc.). Zero alteração nos outros tipos de email.
+
+**Validação**
+- Template compilado com Jinja2; confirmação de presença de `color:#1a1a1a` no bloco `email_admin`.
+
+---
+
 ## Correção de apresentação: envio de mensagens da admin (2026-12-17)
 
 **Concluído**
