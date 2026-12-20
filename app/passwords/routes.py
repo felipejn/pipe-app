@@ -9,6 +9,7 @@ from flask import render_template, request, jsonify, session, current_app, send_
 from flask_login import login_required, current_user
 from flask_wtf.csrf import generate_csrf
 from app import db
+from app.extensions import limiter
 from app.passwords import bp
 from app.passwords.generator import gerar_password, gerar_passphrase, gerar_pin
 from app.passwords.models import CofreConfig, CofrePassword, extrair_dominio
