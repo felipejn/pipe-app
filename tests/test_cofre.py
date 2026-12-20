@@ -297,6 +297,10 @@ class TestAPI:
         c = authenticated_client
         c.environ_base['REMOTE_ADDR'] = '203.0.113.77'
 
+        # Uma resposta 404 (cofre inexistente) não deve consumir tentativas.
+        assert c.post('/passwords/api/cofre/desbloquear',
+                      json={'password': 'incorrecta'}).status_code == 404
+
         with c.application.app_context():
             db.session.add(CofreConfig(
                 user_id=1,
@@ -313,6 +317,19 @@ class TestAPI:
             for _ in range(6)
         ]
         assert respostas == [401, 401, 401, 401, 401, 429]
+
+        # Outro IP tem uma quota própria, mas partilha o limite por utilizador.
+        c.environ_base['REMOTE_ADDR'] = '203.0.113.78'
+        respostas_outro_ip = [
+            c.post('/passwords/api/cofre/desbloquear',
+                   json={'password': 'incorrecta'}).status_code
+            for _ in range(5)
+        ]
+        assert respostas_outro_ip == [401, 401, 401, 401, 401]
+
+        c.environ_base['REMOTE_ADDR'] = '203.0.113.79'
+        assert c.post('/passwords/api/cofre/desbloquear',
+                      json={'password': 'incorrecta'}).status_code == 429
 
     def test_listar_entradas_bloqueado(self, authenticated_client):
         r = authenticated_client.get('/passwords/api/cofre/entradas')
