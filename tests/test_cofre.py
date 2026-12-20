@@ -290,6 +290,30 @@ class TestAPI:
             json={'password': 'masterpass123'})
         assert r.status_code == 404
 
+    def test_desbloquear_limita_tentativas_falhadas(self, authenticated_client):
+        """Bloqueia tentativas falhadas por IP sem contar respostas de outros tipos."""
+        from app.passwords.models import CofreConfig
+
+        c = authenticated_client
+        c.environ_base['REMOTE_ADDR'] = '203.0.113.77'
+
+        with c.application.app_context():
+            db.session.add(CofreConfig(
+                user_id=1,
+                master_pw_hash=hash_password_mestre('masterpass123'),
+                salt=gerar_salt(),
+                kdf_iterations=1000,
+                ativo=True,
+            ))
+            db.session.commit()
+
+        respostas = [
+            c.post('/passwords/api/cofre/desbloquear',
+                   json={'password': 'incorrecta'}).status_code
+            for _ in range(6)
+        ]
+        assert respostas == [401, 401, 401, 401, 401, 429]
+
     def test_listar_entradas_bloqueado(self, authenticated_client):
         r = authenticated_client.get('/passwords/api/cofre/entradas')
         assert r.status_code == 401
