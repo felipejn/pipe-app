@@ -184,6 +184,15 @@ def api_activar():
 
 @bp.route('/api/cofre/desbloquear', methods=['POST'])
 @login_required
+@limiter.limit(
+    '5 per 15 minutes',
+    deduct_when=lambda response: response.status_code == 401,
+)
+@limiter.limit(
+    '10 per hour',
+    key_func=lambda: str(current_user.get_id()),
+    deduct_when=lambda response: response.status_code == 401,
+)
 def api_desbloquear():
     dados = request.get_json(force=True)
     password = dados.get('password', '')
